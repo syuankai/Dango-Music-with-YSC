@@ -8,6 +8,7 @@ plugins {
     id 'maven-publish'
     id 'net.minecraftforge.gradle' version '[7.0,8)'
     id 'net.minecraftforge.renamer' version '1.1.8+' // Required on all versions which use SRG maps at runtime.
+    id 'com.gradleup.shadow' version '9.6.1'
 }
 
 version = mod_version
@@ -84,6 +85,9 @@ dependencies {
     shade('com.github.TeamNewPipe:NewPipeExtractor:v0.27.2') {
         // Minecraft already ships log4j/slf4j bindings; keep ours out
         exclude group: 'org.slf4j'
+        exclude group: 'commons-io'
+        exclude group: 'org.apache.commons'
+        exclude group: 'org.apache.httpcomponents'
     }
     // Lavaplayer (Apache-2.0) for container demux + AAC/MP3 decoding.
     // lavaplayer-natives (27 MB, Opus/Vorbis/FLAC native codecs) is excluded on purpose:
@@ -140,12 +144,28 @@ tasks.named('jar', Jar) {
     // By assigning this archive classifier, jar file name will end in '-unobfuscated'
     // e.g. 'examplemod-1.0-unobfuscated.jar'
     archiveClassifier = 'unobfuscated'
-    // Bundle runtime dependencies into the mod jar (fat jar).
-    from {
-        configurations.shade.collect { it.isDirectory() ? it : zipTree(it) }
-    }
+}
+
+// Relocate shaded dependencies under our own namespace: no package can
+// collide with Minecraft or other mods (JPMS split-package crashes).
+tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveClassifier = 'shadow'
+    configurations = [project.configurations.shade]
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class', 'org/apache/http/**', 'org/apache/commons/logging/**', 'org/apache/commons/codec/**'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+    exclude 'org/apache/http/**', 'org/apache/commons/**', 'javax/annotation/**'
+    exclude 'org/jetbrains/annotations/**', 'org/intellij/lang/annotations/**'
+    mergeServiceFiles()
+    relocate 'kotlin', 'dev.newpipemusic.shaded.kotlin'
+    relocate 'org.schabi', 'dev.newpipemusic.shaded.org.schabi'
+    relocate 'com.sedmelluq', 'dev.newpipemusic.shaded.com.sedmelluq'
+    relocate 'org.jsoup', 'dev.newpipemusic.shaded.org.jsoup'
+    relocate 'org.json', 'dev.newpipemusic.shaded.org.json'
+    relocate 'com.fasterxml', 'dev.newpipemusic.shaded.com.fasterxml'
+    relocate 'org.mozilla', 'dev.newpipemusic.shaded.org.mozilla'
+    relocate 'com.grack', 'dev.newpipemusic.shaded.com.grack'
+    relocate 'com.google.protobuf', 'dev.newpipemusic.shaded.com.google.protobuf'
+    relocate 'net.iharder', 'dev.newpipemusic.shaded.net.iharder'
 }
 
 // Set the default mappings file to our default minecraft dependency
@@ -161,7 +181,7 @@ renamer.mappings.from minecraft.dependency.toSrgFile
 //}
 
 // Creates a task named 'renameJar'
-renamer.classes(tasks.named('jar', Jar)) {
+renamer.classes(tasks.named('shadowJar')) {
     // This artifact will be remapped according to the provided mappings file
     // Setting the classifier to '' will attach no extra details to the file name.
     // e.g. 'examplemod-1.0.jar'
