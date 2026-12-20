@@ -16,19 +16,33 @@ public final class MusicOverlay {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
+        // Mini player: now playing + time + next in queue.
         String line = (player.state() == MusicPlayer.State.PAUSED ? "⏸ " : "♪ ") + now;
         if (line.length() > 48) line = line.substring(0, 47) + "…";
-        int textWidth = mc.font.width(line);
+        long pos = player.positionMs() / 1000, dur = player.durationMs() / 1000;
+        String time = dur > 0 ? String.format("%d:%02d / %d:%02d", pos / 60, pos % 60, dur / 60, dur % 60) : "";
+        String next = player.nextTitle();
+        String sub = (next.isEmpty() ? "" : "⏭ " + next)
+                + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
+        if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
+        int textWidth = Math.max(mc.font.width(line),
+                Math.max(mc.font.width(sub), mc.font.width(time)));
         int boxWidth = Math.min(textWidth + 12, width - 8);
+        int boxHeight = sub.isEmpty() ? 32 : 44;
         int x = width - boxWidth - 4;
         int y = 4;
-        graphics.fill(x, y, x + boxWidth, y + 20, 0x90000000);
-        long dur = player.durationMs();
-        if (dur > 0) {
-            int filled = (int) (boxWidth * Math.min(1.0, (double) player.positionMs() / dur));
-            graphics.fill(x, y + 18, x + filled, y + 20, 0xFF55FF55);
-        }
+        graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
         graphics.drawString(mc.font, line, x + 6, y + 4, 0xFFFFFF, false);
+        if (!time.isEmpty()) {
+            graphics.drawString(mc.font, time, x + 6, y + 16, 0xAAAAAA, false);
+        }
+        if (!sub.isEmpty()) {
+            graphics.drawString(mc.font, sub, x + 6, y + 28, 0x88CCFF, false);
+        }
+        if (dur > 0) {
+            int filled = (int) (boxWidth * Math.min(1.0, (double) pos / dur));
+            graphics.fill(x, y + boxHeight - 2, x + filled, y + boxHeight, 0xFF55FF55);
+        }
     };
 
     private MusicOverlay() {

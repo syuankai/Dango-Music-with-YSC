@@ -45,6 +45,14 @@ public class MusicScreen extends Screen {
                         b -> MusicPlayer.get().stop())
                 .bounds(cx + 54, y + 28, 96, 20).build());
 
+        addRenderableWidget(Button.builder(Component.literal("＋ 加入播放清單"), b -> {
+                    String text = input.getValue().trim();
+                    if (!text.isEmpty()) MusicPlayer.get().enqueue(text);
+                }).bounds(cx - 150, y + 112, 148, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("⏭ 下一首"), b ->
+                        MusicPlayer.get().skip())
+                .bounds(cx + 2, y + 112, 148, 20).build());
+
         addRenderableWidget(Button.builder(overlayLabel(), b -> {
                     MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
                     b.setMessage(overlayLabel());
@@ -90,7 +98,7 @@ public class MusicScreen extends Screen {
                     String label = (i + 1) + ". " + hit.title();
                     if (label.length() > 52) label = label.substring(0, 51) + "…";
                     Button b = Button.builder(Component.literal(label),
-                                    btn -> MusicPlayer.get().play(hit.url()))
+                                    btn -> { if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) MusicPlayer.get().enqueue(hit.url()); else MusicPlayer.get().play(hit.url()); })
                             .bounds(cx - 150, y + 140 + i * 22, 300, 20).build();
                     resultButtons.add(b);
                     addRenderableWidget(b);
