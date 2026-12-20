@@ -46,7 +46,7 @@ public final class MusicPlayer {
         manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.COMMON_PCM_S16_LE);
         manager.registerSourceManager(new HttpAudioSourceManager());
         player = manager.createPlayer();
-        player.setVolume(80);
+        player.setVolume(dev.newpipemusic.client.MusicConfig.volume());
     }
 
     public static MusicPlayer get() {
@@ -74,6 +74,7 @@ public final class MusicPlayer {
 
     public void setVolume(int volume) {
         player.setVolume(Math.max(0, Math.min(100, volume)));
+        dev.newpipemusic.client.MusicConfig.setVolume(player.getVolume());
     }
 
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */

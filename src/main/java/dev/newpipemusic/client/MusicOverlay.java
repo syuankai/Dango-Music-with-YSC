@@ -17,6 +17,7 @@ public final class MusicOverlay {
         }
         Minecraft mc = Minecraft.getInstance();
         String line = (player.state() == MusicPlayer.State.PAUSED ? "⏸ " : "♪ ") + now;
+        if (line.length() > 48) line = line.substring(0, 47) + "…";
         int textWidth = mc.font.width(line);
         int boxWidth = Math.min(textWidth + 12, width - 8);
         int x = width - boxWidth - 4;

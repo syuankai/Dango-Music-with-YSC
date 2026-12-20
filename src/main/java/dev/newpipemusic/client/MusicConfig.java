@@ -12,6 +12,7 @@ import java.util.Properties;
 /** Tiny persisted client settings (config/newpipemusic.properties). */
 public final class MusicConfig {
     private static boolean showOverlay = true;
+    private static int volume = 80;
     private static boolean loaded;
 
     private MusicConfig() {
@@ -30,6 +31,7 @@ public final class MusicConfig {
         try (InputStream in = Files.newInputStream(file())) {
             props.load(in);
             showOverlay = Boolean.parseBoolean(props.getProperty("showOverlay", "true"));
+            volume = Integer.parseInt(props.getProperty("volume", "80"));
         } catch (IOException ignored) {
             // first run: defaults
         }
@@ -40,11 +42,24 @@ public final class MusicConfig {
         return showOverlay;
     }
 
+    public static int volume() { load(); return volume; }
+
+    public static synchronized void setVolume(int value) {
+        load();
+        volume = Math.max(0, Math.min(100, value));
+        save();
+    }
+
     public static synchronized void setShowOverlay(boolean value) {
         load();
         showOverlay = value;
+        save();
+    }
+
+    private static void save() {
         Properties props = new Properties();
-        props.setProperty("showOverlay", Boolean.toString(value));
+        props.setProperty("showOverlay", Boolean.toString(showOverlay));
+        props.setProperty("volume", Integer.toString(volume));
         try (OutputStream out = Files.newOutputStream(file())) {
             props.store(out, "NewPipe Music Player settings");
         } catch (IOException ignored) {
