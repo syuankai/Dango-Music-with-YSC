@@ -38,6 +38,7 @@ public final class MusicPlayer {
     private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
     private volatile String nowPlaying = "";
     private volatile String currentThumbnail = "";
+    private volatile String currentStreamUrl = "";
     private volatile String statusMessage = "";
     private volatile java.util.List<dev.newpipemusic.extractor.LyricsService.Line> lyrics = java.util.List.of();
     private volatile Thread outputThread;
@@ -114,6 +115,7 @@ public final class MusicPlayer {
 
     private void fetchLyrics(ExtractorService.ResolvedTrack track) {
         currentThumbnail = track.thumbnailUrl() == null ? "" : track.thumbnailUrl();
+        currentStreamUrl = track.streamUrl() == null ? "" : track.streamUrl();
         lyrics = java.util.List.of();
         dev.newpipemusic.extractor.LyricsService.fetch(track.title(), track.uploader(), track.durationSeconds())
                 .thenAccept(lines -> lyrics = lines);
@@ -132,6 +134,16 @@ public final class MusicPlayer {
     }
 
     public String currentThumbnailUrl() { return currentThumbnail; }
+
+    public String currentStreamUrl() { return currentStreamUrl; }
+
+    public void seekToFraction(double fraction) {
+        var track = player.getPlayingTrack();
+        if (track != null && track.isSeekable() && track.getDuration() > 0) {
+            track.setPosition((long) (track.getDuration()
+                    * Math.max(0, Math.min(1, fraction))));
+        }
+    }
 
     public boolean hasLyrics() { return !lyrics.isEmpty(); }
 
