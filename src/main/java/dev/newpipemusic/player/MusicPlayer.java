@@ -244,6 +244,16 @@ public final class MusicPlayer {
 
     public int queueSize() { return queue.size(); }
 
+    public void removeFromQueue(int index) {
+        restoreQueueOnce();
+        int i = 0;
+        for (var it = queue.iterator(); it.hasNext(); i++) {
+            it.next();
+            if (i == index) { it.remove(); break; }
+        }
+        saveQueue();
+    }
+
     public void clearQueue() { restoreQueueOnce(); queue.clear(); saveQueue(); statusMessage = "播放清單已清空"; }
 
     private void loadStream(ExtractorService.ResolvedTrack track) {

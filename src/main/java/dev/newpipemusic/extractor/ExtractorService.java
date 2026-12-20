@@ -141,22 +141,52 @@ public final class ExtractorService {
         return input != null && (input.contains("list=") || input.contains("/playlist"));
     }
 
-    /** Fetch a YouTube playlist's items (first page, cap 100) as title+url hits. */
+    /** Canonical playlist URL from any shape carrying list=...; empty if none. */
+    static String normalizePlaylistUrl(String input) {
+        if (input == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("[?&]list=([A-Za-z0-9_-]+)").matcher(input.trim());
+        if (m.find()) return "https://www.youtube.com/playlist?list=" + m.group(1);
+        return input.trim();
+    }
+
+    /** Fetch a YouTube playlist's items (paginated, cap 100) as title+url hits. */
     public static CompletableFuture<java.util.List<SearchHit>> playlist(String url) {
         return CompletableFuture.supplyAsync(() -> {
             ensureInit();
             try {
-                PlaylistInfo info = PlaylistInfo.getInfo(url.trim());
+                String normalized = normalizePlaylistUrl(url);
+                PlaylistInfo info = PlaylistInfo.getInfo(normalized);
                 java.util.List<SearchHit> hits = new java.util.ArrayList<>();
-                for (StreamInfoItem item : info.getRelatedItems()) {
-                    if (hits.size() >= 100) break;
-                    hits.add(new SearchHit(item.getName(), item.getUploaderName(), item.getUrl()));
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                collectPlaylistItems(info.getRelatedItems(), hits, seen);
+                org.schabi.newpipe.extractor.Page page = info.getNextPage();
+                while (hits.size() < 100 && page != null) {
+                    var more = PlaylistInfo.getMoreItems(
+                            org.schabi.newpipe.extractor.NewPipe.getServiceByUrl(normalized),
+                            normalized, page);
+                    collectPlaylistItems(more.getItems(), hits, seen);
+                    page = more.getNextPage();
                 }
                 if (hits.isEmpty()) throw new RuntimeException("播放清單是空的或無法讀取");
                 return hits;
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException(friendly(e), e); }
         }, EXECUTOR);
+    }
+
+    private static void collectPlaylistItems(java.util.List<StreamInfoItem> items,
+            java.util.List<SearchHit> hits, java.util.Set<String> seen) {
+        if (items == null) return;
+        for (StreamInfoItem item : items) {
+            if (hits.size() >= 100) break;
+            String name = item.getName();
+            if (name == null || name.isBlank()
+                    || name.startsWith("[Private") || name.startsWith("[Deleted")) continue;
+            String songUrl = normalizeYouTubeUrl(item.getUrl() == null ? "" : item.getUrl());
+            if (!songUrl.contains("watch?v=") || !seen.add(songUrl)) continue;
+            hits.add(new SearchHit(name, item.getUploaderName(), songUrl));
+        }
     }
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {

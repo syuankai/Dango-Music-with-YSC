@@ -54,6 +54,9 @@ public class MusicScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("⏭ 下一首"), b ->
                         MusicPlayer.get().skip())
                 .bounds(cx + 2, y + 112, 148, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("📋 管理播放清單"), b ->
+                        Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
+                .bounds(cx - 150, y + 134, 300, 20).build());
 
         addRenderableWidget(Button.builder(overlayLabel(), b -> {
                     MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
@@ -110,7 +113,7 @@ public class MusicScreen extends Screen {
                     if (label.length() > 52) label = label.substring(0, 51) + "…";
                     Button b = Button.builder(Component.literal(label),
                                     btn -> { if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) MusicPlayer.get().enqueue(hit.url()); else MusicPlayer.get().play(hit.url()); })
-                            .bounds(cx - 150, y + 140 + i * 22, 300, 20).build();
+                            .bounds(cx - 150, y + 162 + i * 22, 300, 20).build();
                     resultButtons.add(b);
                     addRenderableWidget(b);
                 }
@@ -158,7 +161,7 @@ public class MusicScreen extends Screen {
 
         MusicPlayer player = MusicPlayer.get();
         String now = player.nowPlaying();
-        int infoY = y + 140 + resultButtons.size() * 22 + (resultButtons.isEmpty() ? 0 : 6);
+        int infoY = y + 162 + resultButtons.size() * 22 + (resultButtons.isEmpty() ? 0 : 6);
         if (!now.isEmpty()) {
             graphics.drawCenteredString(font,
                     Component.translatable("screen.newpipemusic.now_playing", now),
