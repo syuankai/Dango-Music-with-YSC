@@ -158,14 +158,15 @@ public class MusicScreen extends Screen {
 
         MusicPlayer player = MusicPlayer.get();
         String now = player.nowPlaying();
+        int infoY = y + 140 + resultButtons.size() * 22 + (resultButtons.isEmpty() ? 0 : 6);
         if (!now.isEmpty()) {
             graphics.drawCenteredString(font,
                     Component.translatable("screen.newpipemusic.now_playing", now),
-                    cx, y + 140, 0xA0FFA0);
+                    cx, infoY, 0xA0FFA0);
         }
         String status = player.statusMessage();
         if (!status.isEmpty()) {
-            graphics.drawCenteredString(font, Component.literal(status), cx, y + 154, 0xCCCCCC);
+            graphics.drawCenteredString(font, Component.literal(status), cx, infoY + 14, 0xCCCCCC);
         }
         pose.popPose();
     }
