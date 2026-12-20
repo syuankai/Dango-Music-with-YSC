@@ -80,6 +80,28 @@ public final class ClientEvents {
                         MusicPlayer.get().stop();
                         return 1;
                     }))
+                    .then(Commands.literal("add")
+                            .then(Commands.argument("query", StringArgumentType.greedyString())
+                                    .executes(ctx -> {
+                                        MusicPlayer.get().enqueue(
+                                                StringArgumentType.getString(ctx, "query"));
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("next").executes(ctx -> {
+                        MusicPlayer.get().skip();
+                        return 1;
+                    }))
+                    .then(Commands.literal("queue").executes(ctx -> {
+                        var titles = MusicPlayer.get().queueTitles();
+                        ctx.getSource().sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                                titles.isEmpty() ? "播放清單是空的"
+                                        : "播放清單：" + String.join(" | ", titles)));
+                        return 1;
+                    }))
+                    .then(Commands.literal("clear").executes(ctx -> {
+                        MusicPlayer.get().clearQueue();
+                        return 1;
+                    }))
                     .then(Commands.literal("seek")
                             .then(Commands.argument("seconds", IntegerArgumentType.integer(-3600, 3600))
                                     .executes(ctx -> {

@@ -40,6 +40,8 @@ public final class MusicPlayer {
     private volatile String statusMessage = "";
     private volatile Thread outputThread;
     private volatile SourceDataLine line;
+    private final java.util.Deque<ExtractorService.ResolvedTrack> queue =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     private MusicPlayer() {
         manager = new DefaultAudioPlayerManager();
@@ -47,6 +49,13 @@ public final class MusicPlayer {
         manager.registerSourceManager(new HttpAudioSourceManager());
         player = manager.createPlayer();
         player.setVolume(dev.newpipemusic.client.MusicConfig.volume());
+        player.addListener(new com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter() {
+            @Override
+            public void onTrackEnd(AudioPlayer p, AudioTrack track,
+                    com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason reason) {
+                if (reason.mayStartNext) playNext();
+            }
+        });
     }
 
     public static MusicPlayer get() {
@@ -94,6 +103,44 @@ public final class MusicPlayer {
             loadStream(track);
         });
     }
+
+    /** Resolve and append to the playlist; starts playing if idle. */
+    public void enqueue(String input) {
+        statusMessage = "加入清單解析中：" + input;
+        ExtractorService.resolve(input).whenComplete((track, error) -> {
+            if (error != null) { fail(rootMessage(error)); return; }
+            queue.addLast(track);
+            statusMessage = "已加入播放清單（共 " + queue.size() + " 首）：" + track.title();
+            if (player.getPlayingTrack() == null) playNext();
+        });
+    }
+
+    public void playNext() {
+        ExtractorService.ResolvedTrack next = queue.pollFirst();
+        if (next == null) {
+            state.set(State.IDLE);
+            nowPlaying = "";
+            statusMessage = "播放清單播完了";
+            return;
+        }
+        nowPlaying = next.title()
+                + (next.uploader() == null || next.uploader().isBlank() ? "" : " - " + next.uploader());
+        state.set(State.LOADING);
+        loadStream(next);
+    }
+
+    public java.util.List<String> queueTitles() {
+        return queue.stream().map(ExtractorService.ResolvedTrack::title).toList();
+    }
+
+    public String nextTitle() {
+        var n = queue.peekFirst();
+        return n == null ? "" : n.title();
+    }
+
+    public int queueSize() { return queue.size(); }
+
+    public void clearQueue() { queue.clear(); statusMessage = "播放清單已清空"; }
 
     private void loadStream(ExtractorService.ResolvedTrack track) {
         manager.loadItem(new AudioReference(track.streamUrl(), null), new AudioLoadResultHandler() {
@@ -152,6 +199,8 @@ public final class MusicPlayer {
         player.setPaused(!player.isPaused());
         statusMessage = player.isPaused() ? "已暫停" : "播放中";
     }
+
+    public void skip() { playNext(); }
 
     public void stop() {
         player.stopTrack();
