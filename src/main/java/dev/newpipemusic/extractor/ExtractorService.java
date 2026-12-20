@@ -49,7 +49,7 @@ public final class ExtractorService {
     // Stream URLs expire after a few hours; cache briefly for replay/pause-resume.
     private record Cached(ResolvedTrack track, long at) {}
     private static final java.util.Map<String, Cached> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final long CACHE_MS = 30 * 60 * 1000L;
+    private static final long CACHE_MS = 10 * 60 * 1000L;
 
     private ExtractorService() {
     }
@@ -188,6 +188,11 @@ public final class ExtractorService {
             if (!songUrl.contains("watch?v=") || !seen.add(songUrl)) continue;
             hits.add(new SearchHit(name, item.getUploaderName(), songUrl));
         }
+    }
+
+    /** Drop a cached resolve (e.g. its stream URLs expired / failed). */
+    public static void invalidate(String input) {
+        CACHE.remove(normalizeYouTubeUrl(input));
     }
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {

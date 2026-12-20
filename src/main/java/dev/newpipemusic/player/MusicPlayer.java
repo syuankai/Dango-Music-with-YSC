@@ -51,6 +51,8 @@ public final class MusicPlayer {
     private volatile boolean queueRestored;
     private final java.util.concurrent.atomic.AtomicBoolean importingPlaylist =
             new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.Set<String> reResolved =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicLong playGeneration =
             new java.util.concurrent.atomic.AtomicLong();
 
@@ -99,6 +101,12 @@ public final class MusicPlayer {
     }
 
     public String statusMessage() {
+        // Self-heal: if audio is actually playing, don't stay stuck on "loading".
+        if (statusMessage.startsWith("載入串流") && player.getPlayingTrack() != null
+                && !player.isPaused()) {
+            statusMessage = "播放中";
+            state.set(State.PLAYING);
+        }
         return statusMessage;
     }
 
@@ -108,6 +116,7 @@ public final class MusicPlayer {
 
     public void setVolume(int volume) {
         player.setVolume(Math.max(0, Math.min(100, volume)));
+        flushLine();
         dev.newpipemusic.client.MusicConfig.setVolume(player.getVolume());
     }
 
@@ -131,7 +140,7 @@ public final class MusicPlayer {
                     + (track.uploader() == null || track.uploader().isBlank()
                             ? "" : " - " + track.uploader());
             statusMessage = "載入串流（" + track.format()
-                    + (track.bitrate() > 0 ? " " + track.bitrate() / 1000 + " kbps" : "") + "）…";
+                    + (track.bitrate() > 1000 ? " " + track.bitrate() / 1000 + " kbps" : "") + "）…";
             fetchLyrics(track);
             loadStream(track);
         });
@@ -320,6 +329,7 @@ public final class MusicPlayer {
         manager.loadItem(new AudioReference(url, null), new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack audioTrack) {
+                reResolved.remove(track.sourceUrl());
                 player.playTrack(audioTrack);
                 player.setPaused(false);
                 state.set(State.PLAYING);
@@ -355,6 +365,19 @@ public final class MusicPlayer {
     }
 
     private boolean retryFallback(ExtractorService.ResolvedTrack track, int attempt) {
+        if (attempt >= track.fallbackUrls().size() && attempt >= 0
+                && !track.sourceUrl().isBlank()
+                && reResolved.add(track.sourceUrl())) {
+            // All cached stream URLs failed: they may have expired. Re-resolve fresh.
+            ExtractorService.invalidate(track.sourceUrl());
+            statusMessage = "串流可能已過期，重新解析中…";
+            ExtractorService.resolve(track.sourceUrl()).whenComplete((fresh, error) -> {
+                if (error != null) { fail(rootMessage(error)); return; }
+                fetchLyrics(fresh);
+                loadStream(fresh, 0);
+            });
+            return true;
+        }
         if (attempt < track.fallbackUrls().size()) {
             statusMessage = "串流失敗，換備援格式重試（" + (attempt + 2) + "/"
                     + (track.fallbackUrls().size() + 1) + "）…";
@@ -386,13 +409,23 @@ public final class MusicPlayer {
             return;
         }
         player.setPaused(!player.isPaused());
+        flushLine();
         statusMessage = player.isPaused() ? "已暫停" : "播放中";
+    }
+
+    /** Drop already-buffered audio so pause/volume/stop feel instant. */
+    private void flushLine() {
+        SourceDataLine current = line;
+        if (current != null) {
+            try { current.flush(); } catch (Exception ignored) {}
+        }
     }
 
     public void skip() { playNext(); }
 
     public void stop() {
         player.stopTrack();
+        flushLine();
         state.set(State.IDLE);
         nowPlaying = "";
         statusMessage = "已停止";

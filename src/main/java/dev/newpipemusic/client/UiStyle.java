@@ -26,7 +26,7 @@ final class UiStyle {
         // shadow
         g.fill(x + 3, y + 4, x + w + 3, y + h + 4, withAlpha(0x66000000, alpha));
         // glass body
-        g.fill(x, y, x + w, y + h, withAlpha(0x8C10161C, alpha));
+        g.fill(x, y, x + w, y + h, withAlpha(MusicConfig.panelColor(), alpha));
         // top sheen gradient (three bands, fading down)
         int sheenH = Math.min(36, h / 3);
         g.fill(x + 1, y + 1, x + w - 1, y + 1 + sheenH / 3, withAlpha(0x2EFFFFFF, alpha));
