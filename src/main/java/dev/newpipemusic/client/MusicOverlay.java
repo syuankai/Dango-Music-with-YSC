@@ -30,7 +30,15 @@ public final class MusicOverlay {
         String sub = (next.isEmpty() ? "" : "⏭ " + next)
                 + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
         if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
-        String lyric = MusicConfig.showLyrics() ? player.currentLyric() : "";
+        String lyric = "";
+        if (MusicConfig.showLyrics()) {
+            lyric = player.currentLyric();
+            if (lyric.isEmpty() && "notfound".equals(player.lyricsState())) {
+                lyric = "無法獲取歌詞";
+            } else if (lyric.isEmpty() && "loading".equals(player.lyricsState())) {
+                lyric = "歌詞載入中…";
+            }
+        }
         if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
         String key = line + "|" + sub + "|" + lyric;
         if (!key.equals(cachedKey)) {

@@ -60,15 +60,35 @@ final class ThumbnailTexture {
         }
     }
 
+    private static String fallbackUrl(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("/vi(?:_webp)?/([A-Za-z0-9_-]{6,})/").matcher(url);
+        return m.find() ? "https://i.ytimg.com/vi/" + m.group(1) + "/hqdefault.jpg" : null;
+    }
+
     private static void load(String url) {
         CompletableFuture.runAsync(() -> {
             try {
                 HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                         .header("User-Agent", "Mozilla/5.0")
                         .timeout(Duration.ofSeconds(10)).GET().build();
-                byte[] bytes = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray()).body();
-                NativeImage image = decode(bytes);
-                if (image == null) return;
+                var response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                byte[] bytes = response.body();
+                NativeImage image = response.statusCode() == 200 ? decode(bytes) : null;
+                if (image == null) {
+                    // Fallback: derive the classic JPEG thumbnail from the video id.
+                    String fallback = fallbackUrl(url);
+                    if (fallback != null && !fallback.equals(url)) {
+                        NewPipeMusicMod.LOGGER.info(
+                                "Cover primary failed ({}), trying {}", response.statusCode(), fallback);
+                        loadingUrl = fallback;
+                        load(fallback);
+                    } else {
+                        NewPipeMusicMod.LOGGER.warn("Cover thumbnail undecodable: {} ({} bytes)",
+                                url, bytes == null ? 0 : bytes.length);
+                    }
+                    return;
+                }
                 Minecraft mc = Minecraft.getInstance();
                 mc.execute(() -> {
                     if (!url.equals(loadingUrl)) { image.close(); return; }

@@ -39,8 +39,10 @@ public final class MusicPlayer {
     private volatile String nowPlaying = "";
     private volatile String currentThumbnail = "";
     private volatile String currentStreamUrl = "";
+    private volatile String currentFormatInfo = "";
     private volatile String statusMessage = "";
     private volatile java.util.List<dev.newpipemusic.extractor.LyricsService.Line> lyrics = java.util.List.of();
+    private volatile String lyricsState = ""; // "", "loading", "notfound"
     private volatile Thread outputThread;
     private volatile SourceDataLine line;
     /** Queue entry; restored entries resolve lazily when their turn comes. */
@@ -111,18 +113,20 @@ public final class MusicPlayer {
     }
 
     public int volume() {
-        return player.getVolume();
+        return targetVolume >= 0 ? targetVolume : player.getVolume();
     }
 
+    private volatile int targetVolume = -1;
+
     public void setVolume(int volume) {
-        player.setVolume(Math.max(0, Math.min(100, volume)));
-        flushLine();
+        targetVolume = Math.max(0, Math.min(100, volume));
+        // Ramp in the output loop to avoid clicks/distortion on instant jumps.
         dev.newpipemusic.client.MusicConfig.setVolume(player.getVolume());
     }
 
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */
     public void play(String rawInput) {
-        if (ExtractorService.looksLikePlaylist(rawInput) && !rawInput.contains("watch?v=")) {
+        if (ExtractorService.looksLikePlaylist(rawInput)) {
             enqueuePlaylist(rawInput);
             return;
         }
@@ -149,9 +153,15 @@ public final class MusicPlayer {
     private void fetchLyrics(ExtractorService.ResolvedTrack track) {
         currentThumbnail = track.thumbnailUrl() == null ? "" : track.thumbnailUrl();
         currentStreamUrl = track.streamUrl() == null ? "" : track.streamUrl();
+        currentFormatInfo = track.format()
+                + (track.bitrate() > 1000 ? " " + track.bitrate() / 1000 + " kbps" : "");
         lyrics = java.util.List.of();
+        lyricsState = "loading";
         dev.newpipemusic.extractor.LyricsService.fetch(track.title(), track.uploader(), track.durationSeconds())
-                .thenAccept(lines -> lyrics = lines);
+                .thenAccept(lines -> {
+                    lyrics = lines;
+                    lyricsState = lines.isEmpty() ? "notfound" : "";
+                });
     }
 
     /** Current synced lyric line for the playback position, or empty. */
@@ -170,6 +180,8 @@ public final class MusicPlayer {
 
     public String currentStreamUrl() { return currentStreamUrl; }
 
+    public String currentFormatInfo() { return currentFormatInfo; }
+
     public void seekToFraction(double fraction) {
         var track = player.getPlayingTrack();
         if (track != null && track.isSeekable() && track.getDuration() > 0) {
@@ -179,6 +191,9 @@ public final class MusicPlayer {
     }
 
     public boolean hasLyrics() { return !lyrics.isEmpty(); }
+
+    /** "", "loading" or "notfound" — for UI feedback. */
+    public String lyricsState() { return lyricsState; }
 
     /** Resolve and append to the playlist; starts playing if idle. */
     public void enqueue(String rawInput) {
@@ -409,7 +424,6 @@ public final class MusicPlayer {
             return;
         }
         player.setPaused(!player.isPaused());
-        flushLine();
         statusMessage = player.isPaused() ? "已暫停" : "播放中";
     }
 
@@ -434,7 +448,9 @@ public final class MusicPlayer {
     private void fail(String message) {
         state.set(State.ERROR);
         statusMessage = message;
-        NewPipeMusicMod.LOGGER.warn("Music player: {}", message);
+        // Log ASCII-only: some launchers mangle UTF-8 Chinese in log views.
+        NewPipeMusicMod.LOGGER.warn("Music player error: {}",
+                message.replaceAll("[^\\x20-\\x7E]", "?"));
     }
 
     private static String rootMessage(Throwable t) {
@@ -460,9 +476,14 @@ public final class MusicPlayer {
         try {
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
             line = (SourceDataLine) AudioSystem.getLine(info);
-            line.open(format, 44100); // ~0.25s buffer: lower pause/stop latency
+            line.open(format, 11025); // ~62ms buffer: snappy pause/volume, no flush distortion
             line.start();
             while (!Thread.currentThread().isInterrupted()) {
+                if (targetVolume >= 0 && player.getVolume() != targetVolume) {
+                    int current = player.getVolume();
+                    int step = Math.max(1, Math.abs(targetVolume - current) / 4);
+                    player.setVolume(current + (targetVolume > current ? step : -step));
+                }
                 AudioFrame frame = player.provide(20, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (frame == null) {
                     if (state.get() == State.PLAYING && player.getPlayingTrack() == null) {
