@@ -208,7 +208,6 @@ publishing {
 
     publications.register('mavenJava', MavenPublication) {
         from components.java // Publish the normal jar
-        artifact renameJar // Publish the renamed jar in addition
     }
 }
 
