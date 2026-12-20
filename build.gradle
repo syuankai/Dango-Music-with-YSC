@@ -95,6 +95,8 @@ dependencies {
         exclude group: 'org.apache.httpcomponents'
         exclude group: 'commons-logging'
         exclude group: 'commons-codec'
+        exclude group: 'commons-io'
+        exclude group: 'org.apache.commons', module: 'commons-lang3'
     }
     // A 3rd party mod, which needs to be deobfuscated from SRG names to the mappings we're using
     // implementation renamer.dependency('mezz.jei:jei-1.20.1-forge:15.20.0.129')
