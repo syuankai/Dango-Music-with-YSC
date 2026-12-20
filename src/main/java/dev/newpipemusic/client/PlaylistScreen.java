@@ -33,7 +33,7 @@ public class PlaylistScreen extends Screen {
         clearWidgets();
         int cx = width / 2;
         int top = height / 2 - 110;
-        input = new EditBox(font, cx - 160, top, 240, 20, Component.literal("新增歌曲"));
+        input = new EditBox(font, cx - 156, top, 228, 20, Component.literal("新增歌曲"));
         input.setMaxLength(512);
         input.setHint(Component.literal("貼網址或輸入關鍵字新增…"));
         addRenderableWidget(input);
@@ -44,21 +44,21 @@ public class PlaylistScreen extends Screen {
                         input.setValue("");
                         Minecraft.getInstance().execute(this::rebuild);
                     }
-                }).bounds(cx + 84, top, 76, 20).build());
+                }).bounds(cx + 76, top, 80, 20).build());
 
         List<String> titles = MusicPlayer.get().queueTitles();
         scroll = Math.max(0, Math.min(scroll, Math.max(0, titles.size() - ROWS)));
         for (int row = 0; row < ROWS && scroll + row < titles.size(); row++) {
             int index = scroll + row;
             String label = (index + 1) + ". " + titles.get(index);
-            if (label.length() > 46) label = label.substring(0, 45) + "…";
+            if (label.length() > 42) label = label.substring(0, 41) + "…";
             int y = top + 26 + row * 22;
             addRenderableWidget(Button.builder(Component.literal(label), b -> {})
-                    .bounds(cx - 160, y, 280, 20).build());
+                    .bounds(cx - 156, y, 268, 20).build());
             addRenderableWidget(Button.builder(Component.literal("✕"), b -> {
                         MusicPlayer.get().removeFromQueue(index);
                         rebuild();
-                    }).bounds(cx + 124, y, 36, 20).build());
+                    }).bounds(cx + 116, y, 40, 20).build());
         }
 
         int bottom = top + 26 + ROWS * 22 + 6;
@@ -66,10 +66,10 @@ public class PlaylistScreen extends Screen {
                     MusicPlayer.get().clearQueue();
                     scroll = 0;
                     rebuild();
-                }).bounds(cx - 160, bottom, 156, 20).build());
+                }).bounds(cx - 156, bottom, 152, 20).build());
         addRenderableWidget(Button.builder(Component.literal("← 返回"), b ->
                         Minecraft.getInstance().setScreen(parent))
-                .bounds(cx + 4, bottom, 156, 20).build());
+                .bounds(cx + 4, bottom, 152, 20).build());
     }
 
     @Override

@@ -31,7 +31,8 @@ import java.util.concurrent.Executors;
  */
 public final class ExtractorService {
     public record ResolvedTrack(String title, String uploader, long durationSeconds,
-                                String streamUrl, String format, int bitrate, String sourceUrl, String thumbnailUrl) {
+                                String streamUrl, String format, int bitrate, String sourceUrl, String thumbnailUrl,
+                                java.util.List<String> fallbackUrls) {
     }
 
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
@@ -221,17 +222,34 @@ public final class ExtractorService {
         if (streams == null || streams.isEmpty()) {
             throw new RuntimeException("這個連結沒有可播放的音訊串流（可能是直播或受限制內容）");
         }
-        AudioStream best = streams.stream()
+        java.util.List<AudioStream> ranked = streams.stream()
                 .filter(s -> s.getUrl() != null && !s.getUrl().isBlank() && s.isUrl())
                 .filter(s -> s.getDeliveryMethod() == DeliveryMethod.PROGRESSIVE_HTTP
                         || s.getDeliveryMethod() == null)
-                .max(Comparator.comparingInt(ExtractorService::score))
-                .orElseThrow(() -> new RuntimeException("沒有可用的音訊串流網址"));
+                .sorted(Comparator.comparingInt(ExtractorService::score).reversed())
+                .toList();
+        if (ranked.isEmpty()) throw new RuntimeException("沒有可用的音訊串流網址");
+        AudioStream best = ranked.get(0);
+        // Fallbacks: other formats first (a format that fails usually fails
+        // for every bitrate of it), then remaining streams.
+        java.util.List<String> fallbacks = new java.util.ArrayList<>();
+        java.util.Set<String> seenFormats = new java.util.HashSet<>();
+        seenFormats.add(String.valueOf(best.getFormat()));
+        for (AudioStream s : ranked) {
+            if (fallbacks.size() >= 4) break;
+            if (seenFormats.add(String.valueOf(s.getFormat()))) fallbacks.add(s.getUrl());
+        }
+        for (AudioStream s : ranked) {
+            if (fallbacks.size() >= 4) break;
+            if (!s.getUrl().equals(best.getUrl()) && !fallbacks.contains(s.getUrl())) {
+                fallbacks.add(s.getUrl());
+            }
+        }
         MediaFormat format = best.getFormat();
         return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
                 best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
-                info.getUrl(), pickThumbnail(info));
+                info.getUrl(), pickThumbnail(info), fallbacks);
     }
 
     private static String pickThumbnail(StreamInfo info) {

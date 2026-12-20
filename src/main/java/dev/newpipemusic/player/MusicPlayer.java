@@ -269,7 +269,14 @@ public final class MusicPlayer {
     public void clearQueue() { restoreQueueOnce(); queue.clear(); saveQueue(); statusMessage = "播放清單已清空"; }
 
     private void loadStream(ExtractorService.ResolvedTrack track) {
-        manager.loadItem(new AudioReference(track.streamUrl(), null), new AudioLoadResultHandler() {
+        loadStream(track, 0);
+    }
+
+    private void loadStream(ExtractorService.ResolvedTrack track, int attempt) {
+        String url = attempt == 0 ? track.streamUrl()
+                : track.fallbackUrls().get(attempt - 1);
+        currentStreamUrl = url;
+        manager.loadItem(new AudioReference(url, null), new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack audioTrack) {
                 player.playTrack(audioTrack);
@@ -290,15 +297,30 @@ public final class MusicPlayer {
 
             @Override
             public void noMatches() {
-                fail("播放器無法辨識這個串流格式（" + track.format()
-                        + "）。目前支援 M4A/AAC、MP3；WebM/Opus 需要原生解碼庫，本模組未內建。");
+                if (!retryFallback(track, attempt)) {
+                    fail("所有串流格式都無法播放（" + track.format() + " 等 "
+                            + (track.fallbackUrls().size() + 1) + " 種都試過了）");
+                }
             }
 
             @Override
             public void loadFailed(FriendlyException exception) {
-                fail("串流載入失敗：" + exception.getMessage());
+                if (!retryFallback(track, attempt)) {
+                    fail("串流載入失敗（已試 " + (attempt + 1) + " 種格式）："
+                            + exception.getMessage());
+                }
             }
         });
+    }
+
+    private boolean retryFallback(ExtractorService.ResolvedTrack track, int attempt) {
+        if (attempt < track.fallbackUrls().size()) {
+            statusMessage = "串流失敗，換備援格式重試（" + (attempt + 2) + "/"
+                    + (track.fallbackUrls().size() + 1) + "）…";
+            loadStream(track, attempt + 1);
+            return true;
+        }
+        return false;
     }
 
     public long positionMs() {
