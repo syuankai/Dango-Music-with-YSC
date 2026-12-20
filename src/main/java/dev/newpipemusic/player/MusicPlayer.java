@@ -172,17 +172,16 @@ public final class MusicPlayer {
         try {
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
             line = (SourceDataLine) AudioSystem.getLine(info);
-            line.open(format, 44100 * 4); // ~1 second buffer
+            line.open(format, 44100); // ~0.25s buffer: lower pause/stop latency
             line.start();
             while (!Thread.currentThread().isInterrupted()) {
-                AudioFrame frame = player.provide();
+                AudioFrame frame = player.provide(20, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (frame == null) {
                     if (state.get() == State.PLAYING && player.getPlayingTrack() == null) {
                         state.set(State.IDLE);
                         statusMessage = "播放完畢";
                         nowPlaying = "";
                     }
-                    Thread.sleep(20);
                     continue;
                 }
                 if (frame.isTerminator()) {
