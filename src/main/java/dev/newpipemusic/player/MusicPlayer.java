@@ -38,6 +38,7 @@ public final class MusicPlayer {
     private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
     private volatile String nowPlaying = "";
     private volatile String statusMessage = "";
+    private volatile java.util.List<dev.newpipemusic.extractor.LyricsService.Line> lyrics = java.util.List.of();
     private volatile Thread outputThread;
     private volatile SourceDataLine line;
     /** Queue entry; restored entries resolve lazily when their turn comes. */
@@ -104,9 +105,30 @@ public final class MusicPlayer {
                             ? "" : " - " + track.uploader());
             statusMessage = "載入串流（" + track.format()
                     + (track.bitrate() > 0 ? " " + track.bitrate() / 1000 + " kbps" : "") + "）…";
+            fetchLyrics(track);
             loadStream(track);
         });
     }
+
+    private void fetchLyrics(ExtractorService.ResolvedTrack track) {
+        lyrics = java.util.List.of();
+        dev.newpipemusic.extractor.LyricsService.fetch(track.title(), track.uploader())
+                .thenAccept(lines -> lyrics = lines);
+    }
+
+    /** Current synced lyric line for the playback position, or empty. */
+    public String currentLyric() {
+        if (lyrics.isEmpty()) return "";
+        long pos = positionMs();
+        String current = "";
+        for (var line : lyrics) {
+            if (line.atMs() <= pos) current = line.text();
+            else break;
+        }
+        return current;
+    }
+
+    public boolean hasLyrics() { return !lyrics.isEmpty(); }
 
     /** Resolve and append to the playlist; starts playing if idle. */
     public void enqueue(String input) {
@@ -177,6 +199,7 @@ public final class MusicPlayer {
         nowPlaying = next.title()
                 + (next.uploader() == null || next.uploader().isBlank() ? "" : " - " + next.uploader());
         state.set(State.LOADING);
+        fetchLyrics(next);
         loadStream(next);
     }
 

@@ -57,7 +57,12 @@ public class MusicScreen extends Screen {
                     MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
                     b.setMessage(overlayLabel());
                 })
-                .bounds(cx - 150, y + 84, 300, 20).build());
+                .bounds(cx - 150, y + 84, 148, 20).build());
+        addRenderableWidget(Button.builder(lyricsLabel(), b -> {
+                    MusicConfig.setShowLyrics(!MusicConfig.showLyrics());
+                    b.setMessage(lyricsLabel());
+                })
+                .bounds(cx + 2, y + 84, 148, 20).build());
 
         addRenderableWidget(new AbstractSliderButton(cx - 150, y + 56, 300, 20,
                 Component.empty(), MusicPlayer.get().volume() / 100.0) {
@@ -72,6 +77,10 @@ public class MusicScreen extends Screen {
                 MusicPlayer.get().setVolume((int) Math.round(value * 100));
             }
         });
+    }
+
+    private static Component lyricsLabel() {
+        return Component.literal(MusicConfig.showLyrics() ? "歌詞：開" : "歌詞：關");
     }
 
     private static Component overlayLabel() {
@@ -137,11 +146,11 @@ public class MusicScreen extends Screen {
         if (!now.isEmpty()) {
             graphics.drawCenteredString(font,
                     Component.translatable("screen.newpipemusic.now_playing", now),
-                    cx, y + 116, 0xA0FFA0);
+                    cx, y + 140, 0xA0FFA0);
         }
         String status = player.statusMessage();
         if (!status.isEmpty()) {
-            graphics.drawCenteredString(font, Component.literal(status), cx, y + 130, 0xCCCCCC);
+            graphics.drawCenteredString(font, Component.literal(status), cx, y + 154, 0xCCCCCC);
         }
     }
 

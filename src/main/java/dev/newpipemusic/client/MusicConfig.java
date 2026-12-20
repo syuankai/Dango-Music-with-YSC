@@ -13,6 +13,7 @@ import java.util.Properties;
 public final class MusicConfig {
     private static boolean showOverlay = true;
     private static int volume = 80;
+    private static boolean showLyrics = true;
     private static boolean loaded;
 
     private MusicConfig() {
@@ -32,9 +33,16 @@ public final class MusicConfig {
             props.load(in);
             showOverlay = Boolean.parseBoolean(props.getProperty("showOverlay", "true"));
             volume = Integer.parseInt(props.getProperty("volume", "80"));
+            showLyrics = Boolean.parseBoolean(props.getProperty("showLyrics", "true"));
         } catch (IOException ignored) {
             // first run: defaults
         }
+    }
+
+    public static boolean showLyrics() { load(); return showLyrics; }
+
+    public static synchronized void setShowLyrics(boolean value) {
+        load(); showLyrics = value; save();
     }
 
     public static boolean showOverlay() {
@@ -60,6 +68,7 @@ public final class MusicConfig {
         Properties props = new Properties();
         props.setProperty("showOverlay", Boolean.toString(showOverlay));
         props.setProperty("volume", Integer.toString(volume));
+        props.setProperty("showLyrics", Boolean.toString(showLyrics));
         try (OutputStream out = Files.newOutputStream(file())) {
             props.store(out, "NewPipe Music Player settings");
         } catch (IOException ignored) {

@@ -27,14 +27,16 @@ public final class MusicOverlay {
         String sub = (next.isEmpty() ? "" : "⏭ " + next)
                 + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
         if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
-        String key = line + "|" + sub;
+        String key = line + "|" + sub + "|" + lyric;
         if (!key.equals(cachedKey)) {
             cachedKey = key;
-            cachedWidth = Math.max(mc.font.width(line), mc.font.width(sub));
+            cachedWidth = Math.max(mc.font.width(line), Math.max(mc.font.width(sub), mc.font.width(lyric) + 14));
         }
         int textWidth = Math.max(cachedWidth, mc.font.width(time));
         int boxWidth = Math.min(textWidth + 12, width - 8);
-        int boxHeight = sub.isEmpty() ? 32 : 44;
+        String lyric = MusicConfig.showLyrics() ? player.currentLyric() : "";
+        if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
+        int boxHeight = (sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12);
         int x = width - boxWidth - 4;
         int y = 4;
         graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
@@ -44,6 +46,10 @@ public final class MusicOverlay {
         }
         if (!sub.isEmpty()) {
             graphics.drawString(mc.font, sub, x + 6, y + 28, 0x88CCFF, false);
+        }
+        if (!lyric.isEmpty()) {
+            graphics.drawString(mc.font, "🎤 " + lyric, x + 6,
+                    y + boxHeight - 14, 0xFFE8A0, false);
         }
         if (dur > 0) {
             int filled = (int) (boxWidth * Math.min(1.0, (double) pos / dur));
