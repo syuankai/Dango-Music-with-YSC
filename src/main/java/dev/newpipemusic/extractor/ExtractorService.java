@@ -33,13 +33,21 @@ public final class ExtractorService {
                                 String streamUrl, String format, int bitrate) {
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2,(r -> {
         Thread t = new Thread(r, "newpipemusic-extractor");
         t.setDaemon(true);
         return t;
     });
 
     private static volatile boolean initialized;
+
+    private static final java.util.regex.Pattern YOUTUBE_ID = java.util.regex.Pattern.compile(
+            "(?:youtube\\.com/(?:watch\\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\\.be/|music\\.youtube\\.com/watch\\?[^\\s]*v=)([A-Za-z0-9_-]{11})");
+
+    // Stream URLs expire after a few hours; cache briefly for replay/pause-resume.
+    private record Cached(ResolvedTrack track, long at) {}
+    private static final java.util.Map<String, Cached> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long CACHE_MS = 30 * 60 * 1000L;
 
     private ExtractorService() {
     }
@@ -102,7 +110,17 @@ public final class ExtractorService {
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {
         String normalized = normalizeYouTubeUrl(input);
-        return looksLikeUrl(normalized) ? resolveUrl(normalized) : searchAndResolve(normalized);
+        Cached hit = CACHE.get(normalized);
+        if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_MS) {
+            return CompletableFuture.completedFuture(hit.track());
+        }
+        CompletableFuture<ResolvedTrack> future = looksLikeUrl(normalized)
+                ? resolveUrl(normalized) : searchAndResolve(normalized);
+        return future.thenApply(track -> {
+            if (CACHE.size() > 64) CACHE.clear();
+            CACHE.put(normalized, new Cached(track, System.currentTimeMillis()));
+            return track;
+        });
     }
 
     /** Extract a canonical https://youtube.com/watch?v=XXXXX from any YouTube link shape. */
@@ -110,9 +128,7 @@ public final class ExtractorService {
         if (input == null) {
             return "";
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?:youtube\\.com/(?:watch\\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\\.be/|music\\.youtube\\.com/watch\\?[^\\s]*v=)([A-Za-z0-9_-]{11})")
-                .matcher(input.trim());
+        java.util.regex.Matcher m = YOUTUBE_ID.matcher(input.trim());
         if (m.find()) {
             return "https://youtube.com/watch?v=" + m.group(1);
         }
