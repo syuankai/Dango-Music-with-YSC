@@ -108,6 +108,27 @@ public final class ExtractorService {
         }, EXECUTOR);
     }
 
+    public record SearchHit(String title, String uploader, String url) {}
+
+    public static CompletableFuture<java.util.List<SearchHit>> search(String query) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                SearchInfo search = SearchInfo.getInfo(ServiceList.YouTube,
+                        ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
+                java.util.List<SearchHit> hits = new java.util.ArrayList<>();
+                for (InfoItem item : search.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem s && hits.size() < 5) {
+                        hits.add(new SearchHit(s.getName(), s.getUploaderName(), s.getUrl()));
+                    }
+                }
+                return hits;
+            } catch (Exception e) {
+                throw new RuntimeException(friendly(e), e);
+            }
+        }, EXECUTOR);
+    }
+
     public static CompletableFuture<ResolvedTrack> resolve(String input) {
         String normalized = normalizeYouTubeUrl(input);
         Cached hit = CACHE.get(normalized);

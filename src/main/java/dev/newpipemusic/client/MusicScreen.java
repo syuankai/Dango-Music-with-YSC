@@ -1,6 +1,7 @@
 package dev.newpipemusic.client;
 
 import dev.newpipemusic.player.MusicPlayer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -13,6 +14,7 @@ import org.lwjgl.glfw.GLFW;
 public class MusicScreen extends Screen {
     private EditBox input;
     private Button pauseButton;
+    private final java.util.List<Button> resultButtons = new java.util.ArrayList<>();
 
     public MusicScreen() {
         super(Component.translatable("screen.newpipemusic.title"));
@@ -71,9 +73,29 @@ public class MusicScreen extends Screen {
 
     private void playInput() {
         String text = input.getValue().trim();
-        if (!text.isEmpty()) {
+        if (text.isEmpty()) return;
+        if (dev.newpipemusic.extractor.ExtractorService.looksLikeUrl(text)) {
             MusicPlayer.get().play(text);
+            return;
         }
+        // Keyword: show top-5 results to pick from instead of blindly taking #1.
+        resultButtons.forEach(this::removeWidget);
+        resultButtons.clear();
+        dev.newpipemusic.extractor.ExtractorService.search(text).whenComplete((hits, err) ->
+            Minecraft.getInstance().execute(() -> {
+                if (err != null || hits == null) return;
+                int cx = width / 2, y = height / 2 - 60;
+                for (int i = 0; i < hits.size(); i++) {
+                    var hit = hits.get(i);
+                    String label = (i + 1) + ". " + hit.title();
+                    if (label.length() > 52) label = label.substring(0, 51) + "…";
+                    Button b = Button.builder(Component.literal(label),
+                                    btn -> MusicPlayer.get().play(hit.url()))
+                            .bounds(cx - 150, y + 140 + i * 22, 300, 20).build();
+                    resultButtons.add(b);
+                    addRenderableWidget(b);
+                }
+            }));
     }
 
     @Override
