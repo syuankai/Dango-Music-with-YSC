@@ -111,7 +111,7 @@ public final class ExtractorService {
             return "";
         }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?:youtube\.com/(?:watch\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\.be/|music\.youtube\.com/watch\?[^\\s]*v=)([A-Za-z0-9_-]{11})")
+                "(?:youtube\\.com/(?:watch\\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\\.be/|music\\.youtube\\.com/watch\\?[^\\s]*v=)([A-Za-z0-9_-]{11})")
                 .matcher(input.trim());
         if (m.find()) {
             return "https://youtube.com/watch?v=" + m.group(1);
