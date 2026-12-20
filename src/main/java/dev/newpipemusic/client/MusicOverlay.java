@@ -6,6 +6,8 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
 /** Floating now-playing box in the top-right corner. */
 public final class MusicOverlay {
+    private static String cachedKey = "";
+    private static int cachedWidth;
     public static final IGuiOverlay OVERLAY = (gui, graphics, partialTick, width, height) -> {
         if (!MusicConfig.showOverlay()) {
             return;
@@ -25,8 +27,12 @@ public final class MusicOverlay {
         String sub = (next.isEmpty() ? "" : "⏭ " + next)
                 + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
         if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
-        int textWidth = Math.max(mc.font.width(line),
-                Math.max(mc.font.width(sub), mc.font.width(time)));
+        String key = line + "|" + sub;
+        if (!key.equals(cachedKey)) {
+            cachedKey = key;
+            cachedWidth = Math.max(mc.font.width(line), mc.font.width(sub));
+        }
+        int textWidth = Math.max(cachedWidth, mc.font.width(time));
         int boxWidth = Math.min(textWidth + 12, width - 8);
         int boxHeight = sub.isEmpty() ? 32 : 44;
         int x = width - boxWidth - 4;

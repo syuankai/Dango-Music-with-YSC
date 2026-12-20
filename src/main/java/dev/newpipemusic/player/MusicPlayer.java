@@ -157,7 +157,23 @@ public final class MusicPlayer {
         }
     }
 
+    /** Warm the resolve cache for the next queued song so transitions are gapless. */
+    private void prefetchNext() {
+        Queued n = queue.peekFirst();
+        if (n != null && n.resolved() == null) {
+            ExtractorService.resolve(n.sourceUrl()).thenAccept(track -> {
+                // Swap in the resolved entry if it is still at the head.
+                Queued head = queue.peekFirst();
+                if (head == n) {
+                    queue.pollFirst();
+                    queue.addFirst(new Queued(track.title(), track.sourceUrl(), track));
+                }
+            }).exceptionally(e -> null);
+        }
+    }
+
     private void startResolved(ExtractorService.ResolvedTrack next) {
+        prefetchNext();
         nowPlaying = next.title()
                 + (next.uploader() == null || next.uploader().isBlank() ? "" : " - " + next.uploader());
         state.set(State.LOADING);

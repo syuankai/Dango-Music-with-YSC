@@ -111,7 +111,12 @@ public final class ExtractorService {
 
     public record SearchHit(String title, String uploader, String url) {}
 
+    private static final java.util.Map<String, java.util.List<SearchHit>> SEARCH_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     public static CompletableFuture<java.util.List<SearchHit>> search(String query) {
+        var cached = SEARCH_CACHE.get(query);
+        if (cached != null) return CompletableFuture.completedFuture(cached);
         return CompletableFuture.supplyAsync(() -> {
             ensureInit();
             try {
@@ -123,6 +128,8 @@ public final class ExtractorService {
                         hits.add(new SearchHit(s.getName(), s.getUploaderName(), s.getUrl()));
                     }
                 }
+                if (SEARCH_CACHE.size() > 32) SEARCH_CACHE.clear();
+                SEARCH_CACHE.put(query, hits);
                 return hits;
             } catch (Exception e) {
                 throw new RuntimeException(friendly(e), e);
