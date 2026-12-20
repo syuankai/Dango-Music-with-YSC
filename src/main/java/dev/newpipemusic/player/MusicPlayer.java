@@ -110,6 +110,7 @@ public final class MusicPlayer {
 
     /** Resolve and append to the playlist; starts playing if idle. */
     public void enqueue(String input) {
+        if (ExtractorService.looksLikePlaylist(input)) { enqueuePlaylist(input); return; }
         statusMessage = "加入清單解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
             if (error != null) { fail(rootMessage(error)); return; }
@@ -117,6 +118,19 @@ public final class MusicPlayer {
             queue.addLast(new Queued(track.title(), track.sourceUrl(), track));
             saveQueue();
             statusMessage = "已加入播放清單（共 " + queue.size() + " 首）：" + track.title();
+            if (player.getPlayingTrack() == null) playNext();
+        });
+    }
+
+    /** Import a whole YouTube playlist into the queue (lazy resolve per song). */
+    public void enqueuePlaylist(String url) {
+        statusMessage = "讀取 YouTube 播放清單中…";
+        ExtractorService.playlist(url).whenComplete((hits, error) -> {
+            if (error != null) { fail(rootMessage(error)); return; }
+            restoreQueueOnce();
+            for (var hit : hits) queue.addLast(new Queued(hit.title(), hit.url(), null));
+            saveQueue();
+            statusMessage = "已匯入播放清單 " + hits.size() + " 首（清單共 " + queue.size() + " 首）";
             if (player.getPlayingTrack() == null) playNext();
         });
     }

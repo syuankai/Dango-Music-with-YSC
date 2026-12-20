@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.DeliveryMethod;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 
 import java.util.Comparator;
@@ -126,6 +127,28 @@ public final class ExtractorService {
             } catch (Exception e) {
                 throw new RuntimeException(friendly(e), e);
             }
+        }, EXECUTOR);
+    }
+
+    public static boolean looksLikePlaylist(String input) {
+        return input != null && (input.contains("list=") || input.contains("/playlist"));
+    }
+
+    /** Fetch a YouTube playlist's items (first page, cap 100) as title+url hits. */
+    public static CompletableFuture<java.util.List<SearchHit>> playlist(String url) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                PlaylistInfo info = PlaylistInfo.getInfo(url.trim());
+                java.util.List<SearchHit> hits = new java.util.ArrayList<>();
+                for (StreamInfoItem item : info.getRelatedItems()) {
+                    if (hits.size() >= 100) break;
+                    hits.add(new SearchHit(item.getName(), item.getUploaderName(), item.getUrl()));
+                }
+                if (hits.isEmpty()) throw new RuntimeException("播放清單是空的或無法讀取");
+                return hits;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException(friendly(e), e); }
         }, EXECUTOR);
     }
 

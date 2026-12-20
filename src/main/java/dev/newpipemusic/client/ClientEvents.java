@@ -87,6 +87,13 @@ public final class ClientEvents {
                                                 StringArgumentType.getString(ctx, "query"));
                                         return 1;
                                     })))
+                    .then(Commands.literal("playlist")
+                            .then(Commands.argument("url", StringArgumentType.greedyString())
+                                    .executes(ctx -> {
+                                        MusicPlayer.get().enqueuePlaylist(
+                                                StringArgumentType.getString(ctx, "url"));
+                                        return 1;
+                                    })))
                     .then(Commands.literal("next").executes(ctx -> {
                         MusicPlayer.get().skip();
                         return 1;
