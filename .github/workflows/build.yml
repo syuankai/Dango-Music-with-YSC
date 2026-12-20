@@ -1,8 +1,11 @@
-name: Build mod jar
+name: Build and release mod jar
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,9 +22,18 @@ jobs:
           gradle-version: '9.8.2'
       - name: Build
         run: gradle build --no-daemon
-      - name: Upload mod jar
+      - name: Remove unobfuscated jar
+        run: rm -f build/libs/*-unobfuscated.jar
+      - name: Upload mod jar artifact
         uses: actions/upload-artifact@v4
         with:
           name: newpipemusic-jar
-          path: build/libs/*.jar
+          path: build/libs/newpipemusic-*.jar
           if-no-files-found: error
+      - name: Publish jar to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/libs/newpipemusic-*.jar
+          fail_on_unmatched_files: true
+          generate_release_notes: true
