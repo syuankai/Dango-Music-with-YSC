@@ -37,6 +37,7 @@ public final class MusicPlayer {
     private final AudioPlayer player;
     private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
     private volatile String nowPlaying = "";
+    private volatile String currentThumbnail = "";
     private volatile String statusMessage = "";
     private volatile java.util.List<dev.newpipemusic.extractor.LyricsService.Line> lyrics = java.util.List.of();
     private volatile Thread outputThread;
@@ -112,8 +113,9 @@ public final class MusicPlayer {
     }
 
     private void fetchLyrics(ExtractorService.ResolvedTrack track) {
+        currentThumbnail = track.thumbnailUrl() == null ? "" : track.thumbnailUrl();
         lyrics = java.util.List.of();
-        dev.newpipemusic.extractor.LyricsService.fetch(track.title(), track.uploader())
+        dev.newpipemusic.extractor.LyricsService.fetch(track.title(), track.uploader(), track.durationSeconds())
                 .thenAccept(lines -> lyrics = lines);
     }
 
@@ -128,6 +130,8 @@ public final class MusicPlayer {
         }
         return current;
     }
+
+    public String currentThumbnailUrl() { return currentThumbnail; }
 
     public boolean hasLyrics() { return !lyrics.isEmpty(); }
 

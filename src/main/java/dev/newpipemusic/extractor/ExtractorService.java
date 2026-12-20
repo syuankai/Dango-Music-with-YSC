@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
  */
 public final class ExtractorService {
     public record ResolvedTrack(String title, String uploader, long durationSeconds,
-                                String streamUrl, String format, int bitrate, String sourceUrl) {
+                                String streamUrl, String format, int bitrate, String sourceUrl, String thumbnailUrl) {
     }
 
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
@@ -201,7 +201,23 @@ public final class ExtractorService {
         return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
                 best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
-                info.getUrl());
+                info.getUrl(), pickThumbnail(info));
+    }
+
+    private static String pickThumbnail(StreamInfo info) {
+        try {
+            var thumbs = info.getThumbnails();
+            if (thumbs == null || thumbs.isEmpty()) return "";
+            return thumbs.stream()
+                    .filter(i -> i.getUrl() != null && !i.getUrl().isBlank())
+                    .min(java.util.Comparator.comparingInt(i -> {
+                        int w = i.getWidth();
+                        return w <= 0 ? 9999 : Math.abs(w - 180);
+                    }))
+                    .map(org.schabi.newpipe.extractor.Image::getUrl).orElse("");
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** Higher is better. Format suitability dominates, then bitrate (capped). */

@@ -36,9 +36,12 @@ public final class MusicOverlay {
             cachedKey = key;
             cachedWidth = Math.max(mc.font.width(line), Math.max(mc.font.width(sub), mc.font.width(lyric) + 14));
         }
+        var cover = ThumbnailTexture.get(player.currentThumbnailUrl());
+        int coverSize = cover == null ? 0 : 32;
         int textWidth = Math.max(cachedWidth, mc.font.width(time));
-        int boxWidth = Math.min(textWidth + 12, width - 8);
-        int boxHeight = (sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12);
+        int boxWidth = Math.min(textWidth + 12 + coverSize, width - 8);
+        int boxHeight = Math.max((sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12),
+                coverSize + 8);
         if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
         // Slide in from the right edge on song change (ease-out, 300ms).
         float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 300f);
@@ -46,15 +49,20 @@ public final class MusicOverlay {
         int x = width - boxWidth - 4 + (int) ((1f - eased) * (boxWidth + 8));
         int y = 4;
         graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
-        graphics.drawString(mc.font, line, x + 6, y + 4, 0xFFFFFF, false);
+        int tx = x + 6 + coverSize;
+        if (cover != null) {
+            // Cover thumbnails are 16:9; crop center square via UV.
+            graphics.blit(cover, x + 4, y + 4, 28, 28, 40f, 0f, 100, 100, 180, 100);
+        }
+        graphics.drawString(mc.font, line, tx, y + 4, 0xFFFFFF, false);
         if (!time.isEmpty()) {
-            graphics.drawString(mc.font, time, x + 6, y + 16, 0xAAAAAA, false);
+            graphics.drawString(mc.font, time, tx, y + 16, 0xAAAAAA, false);
         }
         if (!sub.isEmpty()) {
-            graphics.drawString(mc.font, sub, x + 6, y + 28, 0x88CCFF, false);
+            graphics.drawString(mc.font, sub, tx, y + 28, 0x88CCFF, false);
         }
         if (!lyric.isEmpty()) {
-            graphics.drawString(mc.font, "🎤 " + lyric, x + 6,
+            graphics.drawString(mc.font, "🎤 " + lyric, tx,
                     y + boxHeight - 14, 0xFFE8A0, false);
         }
         if (dur > 0) {
