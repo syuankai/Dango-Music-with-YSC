@@ -34,7 +34,7 @@ public final class ExtractorService {
                                 String streamUrl, String format, int bitrate, String sourceUrl) {
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2,(r -> {
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "newpipemusic-extractor");
         t.setDaemon(true);
         return t;
