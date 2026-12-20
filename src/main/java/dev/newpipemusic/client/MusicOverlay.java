@@ -22,7 +22,12 @@ public final class MusicOverlay {
         int boxWidth = Math.min(textWidth + 12, width - 8);
         int x = width - boxWidth - 4;
         int y = 4;
-        graphics.fill(x, y, x + boxWidth, y + 16, 0x90000000);
+        graphics.fill(x, y, x + boxWidth, y + 20, 0x90000000);
+        long dur = player.durationMs();
+        if (dur > 0) {
+            int filled = (int) (boxWidth * Math.min(1.0, (double) player.positionMs() / dur));
+            graphics.fill(x, y + 18, x + filled, y + 20, 0xFF55FF55);
+        }
         graphics.drawString(mc.font, line, x + 6, y + 4, 0xFFFFFF, false);
     };
 

@@ -80,6 +80,13 @@ public final class ClientEvents {
                         MusicPlayer.get().stop();
                         return 1;
                     }))
+                    .then(Commands.literal("seek")
+                            .then(Commands.argument("seconds", IntegerArgumentType.integer(-3600, 3600))
+                                    .executes(ctx -> {
+                                        MusicPlayer.get().seekBy(
+                                                IntegerArgumentType.getInteger(ctx, "seconds") * 1000L);
+                                        return 1;
+                                    })))
                     .then(Commands.literal("volume")
                             .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
                                     .executes(ctx -> {

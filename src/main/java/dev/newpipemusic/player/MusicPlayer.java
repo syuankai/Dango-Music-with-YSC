@@ -128,6 +128,23 @@ public final class MusicPlayer {
         });
     }
 
+    public long positionMs() {
+        var track = player.getPlayingTrack();
+        return track == null ? 0 : track.getPosition();
+    }
+
+    public long durationMs() {
+        var track = player.getPlayingTrack();
+        return track == null ? 0 : track.getDuration();
+    }
+
+    public void seekBy(long deltaMs) {
+        var track = player.getPlayingTrack();
+        if (track != null && track.isSeekable()) {
+            track.setPosition(Math.max(0, track.getPosition() + deltaMs));
+        }
+    }
+
     public void togglePause() {
         if (player.getPlayingTrack() == null) {
             return;
