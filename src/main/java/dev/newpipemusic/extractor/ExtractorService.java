@@ -1,0 +1,148 @@
+package dev.newpipemusic.extractor;
+
+import dev.newpipemusic.NewPipeMusicMod;
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.MediaFormat;
+import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.localization.ContentCountry;
+import org.schabi.newpipe.extractor.localization.Localization;
+import org.schabi.newpipe.extractor.search.SearchInfo;
+import org.schabi.newpipe.extractor.stream.AudioStream;
+import org.schabi.newpipe.extractor.stream.DeliveryMethod;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Wraps NewPipe Extractor: resolves a URL or a search query into a direct
+ * audio stream URL that the player can stream.
+ *
+ * Stream choice: we deliberately prefer M4A (AAC) and MP3 because Lavaplayer
+ * decodes those in pure Java. WebM/Opus would need Lavaplayer's 27 MB native
+ * library, which we do not bundle (see README).
+ */
+public final class ExtractorService {
+    public record ResolvedTrack(String title, String uploader, long durationSeconds,
+                                String streamUrl, String format, int bitrate) {
+    }
+
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "newpipemusic-extractor");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static volatile boolean initialized;
+
+    private ExtractorService() {
+    }
+
+    private static synchronized void ensureInit() {
+        if (!initialized) {
+            NewPipe.init(new HttpDownloader(),
+                    Localization.fromLocale(Locale.TRADITIONAL_CHINESE),
+                    new ContentCountry("TW"));
+            initialized = true;
+        }
+    }
+
+    public static boolean looksLikeUrl(String input) {
+        String s = input.trim().toLowerCase(Locale.ROOT);
+        return s.startsWith("http://") || s.startsWith("https://")
+                || s.contains("youtube.com/") || s.contains("youtu.be/")
+                || s.contains("soundcloud.com/") || s.contains("bandcamp.com/");
+    }
+
+    /** Resolve a page URL (YouTube/SoundCloud/Bandcamp/PeerTube/MediaCCC) to an audio stream. */
+    public static CompletableFuture<ResolvedTrack> resolveUrl(String url) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                String normalized = url.trim();
+                if (!normalized.startsWith("http")) {
+                    normalized = "https://" + normalized;
+                }
+                StreamInfo info = StreamInfo.getInfo(normalized);
+                return pickAudio(info);
+            } catch (Exception e) {
+                throw new RuntimeException(friendly(e), e);
+            }
+        }, EXECUTOR);
+    }
+
+    /** Search YouTube and resolve the first video result. */
+    public static CompletableFuture<ResolvedTrack> searchAndResolve(String query) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                SearchInfo search = SearchInfo.getInfo(ServiceList.YouTube,
+                        ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
+                for (InfoItem item : search.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem stream) {
+                        NewPipeMusicMod.LOGGER.info("Search '{}' -> {}", query, stream.getName());
+                        StreamInfo info = StreamInfo.getInfo(stream.getUrl());
+                        return pickAudio(info);
+                    }
+                }
+                throw new RuntimeException("找不到搜尋結果：" + query);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException(friendly(e), e);
+            }
+        }, EXECUTOR);
+    }
+
+    public static CompletableFuture<ResolvedTrack> resolve(String input) {
+        return looksLikeUrl(input) ? resolveUrl(input) : searchAndResolve(input);
+    }
+
+    private static ResolvedTrack pickAudio(StreamInfo info) {
+        List<AudioStream> streams = info.getAudioStreams();
+        if (streams == null || streams.isEmpty()) {
+            throw new RuntimeException("這個連結沒有可播放的音訊串流（可能是直播或受限制內容）");
+        }
+        AudioStream best = streams.stream()
+                .filter(s -> s.getUrl() != null && !s.getUrl().isBlank() && s.isUrl())
+                .filter(s -> s.getDeliveryMethod() == DeliveryMethod.PROGRESSIVE_HTTP
+                        || s.getDeliveryMethod() == null)
+                .max(Comparator.comparingInt(ExtractorService::score))
+                .orElseThrow(() -> new RuntimeException("沒有可用的音訊串流網址"));
+        MediaFormat format = best.getFormat();
+        return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
+                best.getUrl(), format == null ? "?" : format.name,
+                best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate());
+    }
+
+    /** Higher is better. Format suitability dominates, then bitrate (capped). */
+    private static int score(AudioStream s) {
+        int formatScore;
+        MediaFormat f = s.getFormat();
+        if (f == MediaFormat.M4A) {
+            formatScore = 400_000;
+        } else if (f == MediaFormat.MP3) {
+            formatScore = 300_000;
+        } else if (f == MediaFormat.MPEG_4) {
+            formatScore = 200_000;
+        } else {
+            // WEBMA / OPUS / OGG etc. need native codecs we do not bundle;
+            // still listed last so the error message can explain.
+            formatScore = 0;
+        }
+        int bitrate = s.getAverageBitrate() > 0 ? s.getAverageBitrate() : s.getBitrate();
+        return formatScore + Math.min(bitrate, 256_000) / 1000;
+    }
+
+    private static String friendly(Exception e) {
+        String msg = e.getMessage();
+        return "解析失敗：" + e.getClass().getSimpleName()
+                + (msg == null || msg.isBlank() ? "" : " - " + msg);
+    }
+}

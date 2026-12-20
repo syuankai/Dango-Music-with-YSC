@@ -1,0 +1,207 @@
+package dev.newpipemusic.player;
+
+import com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats;
+import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
+import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
+import com.sedmelluq.discord.lavaplayer.source.http.HttpAudioSourceManager;
+import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
+import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
+import com.sedmelluq.discord.lavaplayer.track.AudioReference;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
+import dev.newpipemusic.NewPipeMusicMod;
+import dev.newpipemusic.extractor.ExtractorService;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.DataLine;
+import javax.sound.sampled.SourceDataLine;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Streaming playback: Lavaplayer demuxes/decodes the remote audio stream
+ * (M4A/AAC or MP3, pure Java) into 48 kHz stereo PCM frames, which a small
+ * daemon thread writes to a Java Sound {@link SourceDataLine}. Nothing is
+ * downloaded to disk; Lavaplayer streams over HTTP with range requests.
+ *
+ * CPU cost is roughly one AAC/MP3 decode (~1-3% of a modern core) plus a
+ * 20 ms frame copy loop - far lighter than running a browser or ffmpeg.
+ */
+public final class MusicPlayer {
+    public enum State { IDLE, LOADING, PLAYING, PAUSED, ERROR }
+
+    private static final MusicPlayer INSTANCE = new MusicPlayer();
+
+    private final DefaultAudioPlayerManager manager;
+    private final AudioPlayer player;
+    private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
+    private volatile String nowPlaying = "";
+    private volatile String statusMessage = "";
+    private volatile Thread outputThread;
+    private volatile SourceDataLine line;
+
+    private MusicPlayer() {
+        manager = new DefaultAudioPlayerManager();
+        manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.COMMON_PCM_S16_LE);
+        manager.registerSourceManager(new HttpAudioSourceManager());
+        player = manager.createPlayer();
+        player.setVolume(80);
+    }
+
+    public static MusicPlayer get() {
+        return INSTANCE;
+    }
+
+    public State state() {
+        if (state.get() == State.PLAYING && player.isPaused()) {
+            return State.PAUSED;
+        }
+        return state.get();
+    }
+
+    public String nowPlaying() {
+        return nowPlaying;
+    }
+
+    public String statusMessage() {
+        return statusMessage;
+    }
+
+    public int volume() {
+        return player.getVolume();
+    }
+
+    public void setVolume(int volume) {
+        player.setVolume(Math.max(0, Math.min(100, volume)));
+    }
+
+    /** Resolve (search or URL) then stream. Safe to call from the client thread. */
+    public void play(String input) {
+        state.set(State.LOADING);
+        statusMessage = "解析中：" + input;
+        ExtractorService.resolve(input).whenComplete((track, error) -> {
+            if (error != null) {
+                fail(rootMessage(error));
+                return;
+            }
+            nowPlaying = track.title()
+                    + (track.uploader() == null || track.uploader().isBlank()
+                            ? "" : " - " + track.uploader());
+            statusMessage = "載入串流（" + track.format()
+                    + (track.bitrate() > 0 ? " " + track.bitrate() / 1000 + " kbps" : "") + "）…";
+            loadStream(track);
+        });
+    }
+
+    private void loadStream(ExtractorService.ResolvedTrack track) {
+        manager.loadItem(new AudioReference(track.streamUrl(), null), new AudioLoadResultHandler() {
+            @Override
+            public void trackLoaded(AudioTrack audioTrack) {
+                player.playTrack(audioTrack);
+                player.setPaused(false);
+                state.set(State.PLAYING);
+                statusMessage = "播放中";
+                ensureOutputThread();
+            }
+
+            @Override
+            public void playlistLoaded(AudioPlaylist playlist) {
+                if (playlist.getTracks().isEmpty()) {
+                    fail("串流清單是空的");
+                } else {
+                    trackLoaded(playlist.getTracks().get(0));
+                }
+            }
+
+            @Override
+            public void noMatches() {
+                fail("播放器無法辨識這個串流格式（" + track.format()
+                        + "）。目前支援 M4A/AAC、MP3；WebM/Opus 需要原生解碼庫，本模組未內建。");
+            }
+
+            @Override
+            public void loadFailed(FriendlyException exception) {
+                fail("串流載入失敗：" + exception.getMessage());
+            }
+        });
+    }
+
+    public void togglePause() {
+        if (player.getPlayingTrack() == null) {
+            return;
+        }
+        player.setPaused(!player.isPaused());
+        statusMessage = player.isPaused() ? "已暫停" : "播放中";
+    }
+
+    public void stop() {
+        player.stopTrack();
+        state.set(State.IDLE);
+        nowPlaying = "";
+        statusMessage = "已停止";
+    }
+
+    private void fail(String message) {
+        state.set(State.ERROR);
+        statusMessage = message;
+        NewPipeMusicMod.LOGGER.warn("Music player: {}", message);
+    }
+
+    private static String rootMessage(Throwable t) {
+        Throwable cause = t;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
+    }
+
+    private synchronized void ensureOutputThread() {
+        if (outputThread != null && outputThread.isAlive()) {
+            return;
+        }
+        outputThread = new Thread(this::outputLoop, "newpipemusic-output");
+        outputThread.setDaemon(true);
+        outputThread.start();
+    }
+
+    private void outputLoop() {
+        // COMMON_PCM_S16_LE = 48 kHz, stereo, signed 16-bit little-endian.
+        AudioFormat format = new AudioFormat(48000f, 16, 2, true, false);
+        try {
+            DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
+            line = (SourceDataLine) AudioSystem.getLine(info);
+            line.open(format, 48000 * 4); // ~1 second buffer
+            line.start();
+            while (!Thread.currentThread().isInterrupted()) {
+                AudioFrame frame = player.provide();
+                if (frame == null) {
+                    if (state.get() == State.PLAYING && player.getPlayingTrack() == null) {
+                        state.set(State.IDLE);
+                        statusMessage = "播放完畢";
+                        nowPlaying = "";
+                    }
+                    Thread.sleep(20);
+                    continue;
+                }
+                if (frame.isTerminator()) {
+                    state.set(State.IDLE);
+                    statusMessage = "播放完畢";
+                    nowPlaying = "";
+                    continue;
+                }
+                byte[] data = frame.getData();
+                line.write(data, 0, Math.min(data.length, frame.getDataLength()));
+            }
+        } catch (Exception e) {
+            fail("音訊輸出失敗：" + e.getMessage());
+            NewPipeMusicMod.LOGGER.error("Audio output thread failed", e);
+        } finally {
+            if (line != null) {
+                line.drain();
+                line.close();
+                line = null;
+            }
+        }
+    }
+}
