@@ -32,7 +32,7 @@ public class PlaylistScreen extends Screen {
     private void rebuild() {
         clearWidgets();
         int cx = width / 2;
-        int top = height / 2 - 110;
+        int top = height / 2 - 126;
         input = new EditBox(font, cx - 156, top, 228, 20, Component.literal("新增歌曲"));
         input.setMaxLength(512);
         input.setHint(Component.literal("貼網址或輸入關鍵字新增…"));
@@ -92,7 +92,7 @@ public class PlaylistScreen extends Screen {
         float eased = UiStyle.easeOut(Math.min(1f,
                 (System.currentTimeMillis() - openedAt) / 280f));
         int slide = (int) ((1f - eased) * 22);
-        UiStyle.panel(graphics, cx - 172, height / 2 - 140 + slide, 344, 300, eased);
+        UiStyle.panel(graphics, cx - 172, height / 2 - 156 + slide, 344, 300, eased);
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(0, slide, 0);
@@ -101,10 +101,10 @@ public class PlaylistScreen extends Screen {
         int count = MusicPlayer.get().queueSize();
         graphics.drawCenteredString(font,
                 Component.literal("播放清單（" + count + " 首）" + (count > ROWS ? "　滾輪捲動" : "")),
-                cx, height / 2 - 134, 0xFFFFFF);
+                cx, height / 2 - 150, 0xFFFFFF);
         if (count == 0) {
             graphics.drawCenteredString(font, Component.literal("（目前是空的）"),
-                    cx, height / 2 - 40, 0xAAAAAA);
+                    cx, height / 2 - 56, 0xAAAAAA);
         }
       } catch (Throwable e) {
         dev.newpipemusic.NewPipeMusicMod.LOGGER.error("Screen render failed", e);

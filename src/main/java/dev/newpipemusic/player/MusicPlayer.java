@@ -42,7 +42,8 @@ public final class MusicPlayer {
     private volatile String currentFormatInfo = "";
     private volatile String statusMessage = "";
     private volatile java.util.List<dev.newpipemusic.extractor.LyricsService.Line> lyrics = java.util.List.of();
-    private volatile String lyricsState = ""; // "", "loading", "notfound"
+    private volatile String lyricsState = "";
+    private volatile long loadingSince; // "", "loading", "notfound"
     private volatile Thread outputThread;
     private volatile SourceDataLine line;
     /** Queue entry; restored entries resolve lazily when their turn comes. */
@@ -105,7 +106,17 @@ public final class MusicPlayer {
         return nowPlaying;
     }
 
+    public void reportStatus(String message) { statusMessage = message; }
+
     public String statusMessage() {
+        // Watchdog: loading stuck >15s -> skip to next.
+        if (state.get() == State.LOADING && loadingSince > 0
+                && System.currentTimeMillis() - loadingSince > 15_000
+                && player.getPlayingTrack() == null) {
+            loadingSince = 0;
+            statusMessage = "載入逾時，跳下一首";
+            playNext();
+        }
         // Self-heal: if audio is actually playing, don't stay stuck on "loading".
         if (statusMessage.startsWith("載入串流") && player.getPlayingTrack() != null
                 && !player.isPaused()) {
@@ -141,6 +152,7 @@ public final class MusicPlayer {
         String input = dev.newpipemusic.extractor.ExtractorService.normalizeYouTubeUrl(rawInput);
         long generation = playGeneration.incrementAndGet();
         state.set(State.LOADING);
+        loadingSince = System.currentTimeMillis();
         statusMessage = "解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
             if (generation != playGeneration.get()) return; // superseded by a newer play()
@@ -169,7 +181,8 @@ public final class MusicPlayer {
                 .thenAccept(lines -> {
                     lyrics = lines;
                     lyricsState = lines.isEmpty() ? "notfound" : "";
-                });
+                })
+                .exceptionally(e -> { lyricsState = "notfound"; return null; });
     }
 
     /** Current synced lyric line for the playback position, or empty. */
@@ -260,6 +273,7 @@ public final class MusicPlayer {
             startResolved(next.resolved());
         } else {
             state.set(State.LOADING);
+        loadingSince = System.currentTimeMillis();
             statusMessage = "解析清單歌曲：" + next.title();
             ExtractorService.resolve(next.sourceUrl()).whenComplete((track, error) -> {
                 if (error != null) { fail(rootMessage(error)); playNext(); }
@@ -288,6 +302,7 @@ public final class MusicPlayer {
         nowPlaying = next.title()
                 + (next.uploader() == null || next.uploader().isBlank() ? "" : " - " + next.uploader());
         state.set(State.LOADING);
+        loadingSince = System.currentTimeMillis();
         fetchLyrics(next);
         loadStream(next);
     }
@@ -433,6 +448,7 @@ public final class MusicPlayer {
             return;
         }
         player.setPaused(!player.isPaused());
+        if (player.isPaused()) flushLine();
         statusMessage = player.isPaused() ? "已暫停" : "播放中";
     }
 
@@ -510,6 +526,10 @@ public final class MusicPlayer {
                     int step = Math.max(1, Math.abs(targetVolume - current) / 4);
                     player.setVolume(current + (targetVolume > current ? step : -step));
                 }
+                if (player.isPaused()) {
+                    Thread.sleep(30);
+                    continue;
+                }
                 AudioFrame frame = player.provide(20, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (frame == null) {
                     if (state.get() == State.PLAYING && player.getPlayingTrack() == null) {
@@ -529,8 +549,11 @@ public final class MusicPlayer {
                 line.write(data, 0, Math.min(data.length, frame.getDataLength()));
             }
         } catch (Exception e) {
-            fail("音訊輸出失敗：" + e.getMessage());
-            NewPipeMusicMod.LOGGER.error("Audio output thread failed", e);
+            NewPipeMusicMod.LOGGER.error("Audio output thread failed, restarting", e);
+            // Self-heal: restart the output thread once after a short pause.
+            try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+            outputThread = null;
+            if (player.getPlayingTrack() != null) ensureOutputThread();
         } finally {
             if (line != null) {
                 line.drain();

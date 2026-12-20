@@ -33,7 +33,7 @@ public class MusicScreen extends Screen {
     }
 
     private int panelX() { return width / 2 - PANEL_W / 2; }
-    private int panelY() { return Math.max(4, (height - BASE_H) / 2 - 12); }
+    private int panelY() { return Math.max(4, (height - BASE_H) / 2 - 24); }
 
     @Override
     protected void init() {
@@ -132,6 +132,23 @@ public class MusicScreen extends Screen {
                 }).bounds(cx - 210, top + 276, 420, 20).build());
     }
 
+    /** Hardware decode / GPU info box in the settings submenu. */
+    private void drawDecodeInfo(GuiGraphics graphics, int cx, int top) {
+        int x = cx - 210, y = top + 10, w = 420, h = 48;
+        graphics.fill(x, y, x + w, y + h, 0x66000000);
+        graphics.renderOutline(x, y, w, h, 0x8855FF88);
+        String gpu = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
+        String gl = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_VERSION);
+        String format = MusicPlayer.get().currentFormatInfo();
+        graphics.drawString(font, "解碼資訊", x + 6, y + 4, 0x55FF88);
+        graphics.drawString(font, "GPU: " + (gpu == null ? "?" : gpu), x + 6, y + 15, 0xCCCCCC);
+        graphics.drawString(font, "OpenGL: " + (gl == null ? "?" : gl)
+                + "  |  音訊: " + (format.isEmpty() ? "Opus/MP3 (Lavaplayer 原生解碼)" : format),
+                x + 6, y + 26, 0xCCCCCC);
+        graphics.drawString(font, "輸出: PCM 44.1kHz 16bit 立體聲  |  封面: stb_image 硬體紋理",
+                x + 6, y + 37, 0x999999);
+    }
+
     private static Component lyricsLabel() {
         return Component.literal(MusicConfig.showLyrics() ? "歌詞：開" : "歌詞：關");
     }
@@ -152,7 +169,14 @@ public class MusicScreen extends Screen {
         resultButtons.clear();
         dev.newpipemusic.extractor.ExtractorService.search(text).whenComplete((hits, err) ->
             Minecraft.getInstance().execute(() -> {
-                if (err != null || hits == null) return;
+                if (err != null || hits == null) {
+                    MusicPlayer.get().reportStatus("搜尋失敗，請再試一次");
+                    return;
+                }
+                if (hits.isEmpty()) {
+                    MusicPlayer.get().reportStatus("搜尋不到結果");
+                    return;
+                }
                 int cx = width / 2, top = panelY();
                 for (int i = 0; i < hits.size(); i++) {
                     var hit = hits.get(i);

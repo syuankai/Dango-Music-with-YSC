@@ -33,7 +33,10 @@ final class ThumbnailTexture {
         if (!url.equals(loadingUrl)) {
             loadingUrl = url;
             ready = false;
-            load(url);
+            // Primary thumbnails are often WebP (stb cannot decode); the classic
+            // hqdefault.jpg is always JPEG.
+            String jpeg = fallbackUrl(url);
+            load(jpeg != null ? jpeg : url);
         }
         return ready ? LOCATION : null;
     }
@@ -97,7 +100,7 @@ final class ThumbnailTexture {
                 }
                 Minecraft mc = Minecraft.getInstance();
                 mc.execute(() -> {
-                    if (!url.equals(loadingUrl)) { image.close(); return; }
+                    if (loadingUrl.isEmpty()) { image.close(); return; }
                     mc.getTextureManager().register(LOCATION, new DynamicTexture(image));
                     ready = true;
                 });
