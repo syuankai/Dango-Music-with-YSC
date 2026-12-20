@@ -90,10 +90,8 @@ dependencies {
         exclude group: 'org.apache.httpcomponents'
     }
     // Lavaplayer (Apache-2.0) for container demux + AAC/MP3 decoding.
-    // lavaplayer-natives (27 MB, Opus/Vorbis/FLAC native codecs) is excluded on purpose:
-    // we prefer M4A/MP3 streams which Lavaplayer decodes in pure Java.
+    // lavaplayer-natives is required: AAC decoding is native, not pure Java.
     shade('dev.arbjerg:lavaplayer:2.2.7') {
-        exclude group: 'dev.arbjerg', module: 'lavaplayer-natives'
         exclude group: 'org.slf4j'
         // Minecraft ships httpclient/httpcore; shading them causes JPMS split-package crash
         exclude group: 'org.apache.httpcomponents'
