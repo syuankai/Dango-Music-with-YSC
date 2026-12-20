@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
  */
 public final class ExtractorService {
     public record ResolvedTrack(String title, String uploader, long durationSeconds,
-                                String streamUrl, String format, int bitrate) {
+                                String streamUrl, String format, int bitrate, String sourceUrl) {
     }
 
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2,(r -> {
@@ -170,7 +170,8 @@ public final class ExtractorService {
         MediaFormat format = best.getFormat();
         return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
-                best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate());
+                best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
+                info.getUrl());
     }
 
     /** Higher is better. Format suitability dominates, then bitrate (capped). */

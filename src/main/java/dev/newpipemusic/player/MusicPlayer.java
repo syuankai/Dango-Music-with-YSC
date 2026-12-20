@@ -40,8 +40,12 @@ public final class MusicPlayer {
     private volatile String statusMessage = "";
     private volatile Thread outputThread;
     private volatile SourceDataLine line;
-    private final java.util.Deque<ExtractorService.ResolvedTrack> queue =
+    /** Queue entry; restored entries resolve lazily when their turn comes. */
+    private record Queued(String title, String sourceUrl,
+                          ExtractorService.ResolvedTrack resolved) {}
+    private final java.util.Deque<Queued> queue =
             new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private volatile boolean queueRestored;
 
     private MusicPlayer() {
         manager = new DefaultAudioPlayerManager();
@@ -109,28 +113,70 @@ public final class MusicPlayer {
         statusMessage = "加入清單解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
             if (error != null) { fail(rootMessage(error)); return; }
-            queue.addLast(track);
+            restoreQueueOnce();
+            queue.addLast(new Queued(track.title(), track.sourceUrl(), track));
+            saveQueue();
             statusMessage = "已加入播放清單（共 " + queue.size() + " 首）：" + track.title();
             if (player.getPlayingTrack() == null) playNext();
         });
     }
 
     public void playNext() {
-        ExtractorService.ResolvedTrack next = queue.pollFirst();
+        restoreQueueOnce();
+        Queued next = queue.pollFirst();
+        saveQueue();
         if (next == null) {
             state.set(State.IDLE);
             nowPlaying = "";
             statusMessage = "播放清單播完了";
             return;
         }
+        if (next.resolved() != null) {
+            startResolved(next.resolved());
+        } else {
+            state.set(State.LOADING);
+            statusMessage = "解析清單歌曲：" + next.title();
+            ExtractorService.resolve(next.sourceUrl()).whenComplete((track, error) -> {
+                if (error != null) { fail(rootMessage(error)); playNext(); }
+                else startResolved(track);
+            });
+        }
+    }
+
+    private void startResolved(ExtractorService.ResolvedTrack next) {
         nowPlaying = next.title()
                 + (next.uploader() == null || next.uploader().isBlank() ? "" : " - " + next.uploader());
         state.set(State.LOADING);
         loadStream(next);
     }
 
+    private java.nio.file.Path playlistFile() {
+        return net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get()
+                .resolve("newpipemusic-playlist.txt");
+    }
+
+    private synchronized void restoreQueueOnce() {
+        if (queueRestored) return;
+        queueRestored = true;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(playlistFile())) {
+                int tab = line.indexOf('\t');
+                if (tab > 0) queue.addLast(new Queued(line.substring(0, tab), line.substring(tab + 1), null));
+            }
+            if (!queue.isEmpty()) statusMessage = "已還原播放清單（" + queue.size() + " 首），/music next 開始";
+        } catch (java.io.IOException ignored) {}
+    }
+
+    private void saveQueue() {
+        try {
+            java.util.List<String> lines = queue.stream()
+                    .map(q -> q.title().replace('\t', ' ') + "\t" + q.sourceUrl()).toList();
+            java.nio.file.Files.write(playlistFile(), lines);
+        } catch (java.io.IOException ignored) {}
+    }
+
     public java.util.List<String> queueTitles() {
-        return queue.stream().map(ExtractorService.ResolvedTrack::title).toList();
+        restoreQueueOnce(); return queue.stream().map(Queued::title).toList();
     }
 
     public String nextTitle() {
@@ -140,7 +186,7 @@ public final class MusicPlayer {
 
     public int queueSize() { return queue.size(); }
 
-    public void clearQueue() { queue.clear(); statusMessage = "播放清單已清空"; }
+    public void clearQueue() { restoreQueueOnce(); queue.clear(); saveQueue(); statusMessage = "播放清單已清空"; }
 
     private void loadStream(ExtractorService.ResolvedTrack track) {
         manager.loadItem(new AudioReference(track.streamUrl(), null), new AudioLoadResultHandler() {
