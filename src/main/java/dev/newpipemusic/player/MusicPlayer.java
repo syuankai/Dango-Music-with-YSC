@@ -49,6 +49,7 @@ public final class MusicPlayer {
     private volatile boolean queueRestored;
 
     private MusicPlayer() {
+        NativeSetup.ensure();
         manager = new DefaultAudioPlayerManager();
         manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.COMMON_PCM_S16_LE);
         manager.registerSourceManager(new HttpAudioSourceManager());

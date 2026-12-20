@@ -107,7 +107,7 @@ dependencies {
     }
     // JarInJar does not bundle transitive deps; declare every runtime dep explicitly.
     implementation jarJar('dev.arbjerg:lava-common:2.2.7')
-    implementation jarJar('dev.arbjerg:lavaplayer-natives:2.2.7')
+    shade 'dev.arbjerg:lavaplayer-natives:2.2.7'
     implementation jarJar('com.fasterxml.jackson.core:jackson-core:2.15.2')
     implementation jarJar('com.fasterxml.jackson.core:jackson-databind:2.15.2')
     implementation jarJar('com.fasterxml.jackson.core:jackson-annotations:2.15.2')
@@ -145,6 +145,11 @@ tasks.named('processResources', ProcessResources) {
 
 // Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar) {
+    // Bundle Lavaplayer natives in our own jar root; NativeSetup extracts them
+    // (JarInJar-nested resources are not visible to Lavaplayer's loader).
+    from({ configurations.shade.collect { zipTree(it) } }) {
+        include 'natives/**'
+    }
     manifest {
         attributes([
                 'Specification-Title'     : mod_id,
