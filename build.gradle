@@ -13,7 +13,7 @@ plugins {
 }
 
 jarJar.register() {
-    archiveClassifier = null
+    archiveClassifier = 'jarjar'
 }
 
 version = mod_version
@@ -185,7 +185,7 @@ renamer.mappings.from minecraft.dependency.toSrgFile
 //}
 
 // Creates a task named 'renameJar'
-renamer.classes(tasks.named('shadowJar')) {
+renamer.classes(tasks.named('jarJar')) {
     // This artifact will be remapped according to the provided mappings file
     // Setting the classifier to '' will attach no extra details to the file name.
     // e.g. 'examplemod-1.0.jar'
