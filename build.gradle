@@ -156,7 +156,8 @@ tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.Shadow
     mergeServiceFiles()
     relocate 'kotlin', 'dev.newpipemusic.shaded.kotlin'
     relocate 'org.schabi', 'dev.newpipemusic.shaded.org.schabi'
-    relocate 'com.sedmelluq', 'dev.newpipemusic.shaded.com.sedmelluq'
+    // com.sedmelluq (Lavaplayer) must NOT be relocated: its JNI native methods
+    // are bound to the original package name.
     relocate 'org.jsoup', 'dev.newpipemusic.shaded.org.jsoup'
     relocate 'org.json', 'dev.newpipemusic.shaded.org.json'
     relocate 'com.fasterxml', 'dev.newpipemusic.shaded.com.fasterxml'
