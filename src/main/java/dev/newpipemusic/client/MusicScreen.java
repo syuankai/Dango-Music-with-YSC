@@ -15,6 +15,7 @@ public class MusicScreen extends Screen {
     private EditBox input;
     private Button pauseButton;
     private final java.util.List<Button> resultButtons = new java.util.ArrayList<>();
+    private long openedAt;
 
     public MusicScreen() {
         super(Component.translatable("screen.newpipemusic.title"));
@@ -22,6 +23,7 @@ public class MusicScreen extends Screen {
 
     @Override
     protected void init() {
+        openedAt = System.currentTimeMillis();
         int cx = width / 2;
         int y = height / 2 - 60;
 
@@ -136,7 +138,20 @@ public class MusicScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        // Slide-up + fade-in panel animation (ease-out, 220ms).
+        float progress = Math.min(1f, (System.currentTimeMillis() - openedAt) / 220f);
+        float eased = 1f - (1f - progress) * (1f - progress);
+        int cx0 = width / 2, panelY = height / 2 - 92;
+        int slide = (int) ((1f - eased) * 18);
+        int alpha = (int) (0xB0 * eased) << 24;
+        graphics.fill(cx0 - 162, panelY + slide, cx0 + 162, height / 2 + 118 + slide,
+                alpha | 0x101418);
+        graphics.renderOutline(cx0 - 162, panelY + slide, 324, 210,
+                ((int) (0xFF * eased) << 24) | 0x55FF88);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(0, slide, 0);
+        super.render(graphics, mouseX, mouseY - slide, partialTick);
         int cx = width / 2;
         int y = height / 2 - 60;
         graphics.drawCenteredString(font, title, cx, y - 24, 0xFFFFFF);
@@ -152,6 +167,7 @@ public class MusicScreen extends Screen {
         if (!status.isEmpty()) {
             graphics.drawCenteredString(font, Component.literal(status), cx, y + 154, 0xCCCCCC);
         }
+        pose.popPose();
     }
 
     @Override

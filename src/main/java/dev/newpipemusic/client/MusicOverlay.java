@@ -8,6 +8,8 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 public final class MusicOverlay {
     private static String cachedKey = "";
     private static int cachedWidth;
+    private static String lastNow = "";
+    private static long songChangedAt;
     public static final IGuiOverlay OVERLAY = (gui, graphics, partialTick, width, height) -> {
         if (!MusicConfig.showOverlay()) {
             return;
@@ -37,7 +39,11 @@ public final class MusicOverlay {
         String lyric = MusicConfig.showLyrics() ? player.currentLyric() : "";
         if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
         int boxHeight = (sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12);
-        int x = width - boxWidth - 4;
+        if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
+        // Slide in from the right edge on song change (ease-out, 300ms).
+        float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 300f);
+        float eased = 1f - (1f - slideProgress) * (1f - slideProgress);
+        int x = width - boxWidth - 4 + (int) ((1f - eased) * (boxWidth + 8));
         int y = 4;
         graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
         graphics.drawString(mc.font, line, x + 6, y + 4, 0xFFFFFF, false);
