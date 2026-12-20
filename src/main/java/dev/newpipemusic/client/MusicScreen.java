@@ -19,25 +19,31 @@ public class MusicScreen extends Screen {
     private Button pauseButton;
     private final java.util.List<Button> resultButtons = new java.util.ArrayList<>();
     private long openedAt;
+    private boolean settingsMode;
+    private double dragFraction = -1;
 
     // Layout (relative to panel top)
     private static final int PANEL_W = 460;
     private static final int COVER_W = 192, COVER_H = 108;
     private static final int PROGRESS_Y = 146;
-    private static final int BASE_H = 332;
+    private static final int BASE_H = 308;
 
     public MusicScreen() {
         super(Component.translatable("screen.newpipemusic.title"));
     }
 
     private int panelX() { return width / 2 - PANEL_W / 2; }
-    private int panelY() { return Math.max(6, height / 2 - BASE_H / 2); }
+    private int panelY() { return Math.max(4, (height - BASE_H) / 2 - 12); }
 
     @Override
     protected void init() {
         openedAt = System.currentTimeMillis();
         int cx = width / 2;
         int top = panelY();
+        if (settingsMode) {
+            initSettings(cx, top);
+            return;
+        }
 
         // Icon-only transport: restart / play-pause / stop / next
         int iconY = top + 166;
@@ -83,22 +89,47 @@ public class MusicScreen extends Screen {
             }
         });
 
+        addRenderableWidget(Button.builder(Component.literal("📋 管理播放清單"), b ->
+                        Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
+                .bounds(cx - 210, top + 276, 208, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("⚙ 設定"), b -> {
+                    settingsMode = true;
+                    rebuildWidgets();
+                }).bounds(cx + 2, top + 276, 208, 20).build());
+    }
+
+    /** Second-level menu: toggles, theme color, glass opacity. */
+    private void initSettings(int cx, int top) {
         addRenderableWidget(Button.builder(overlayLabel(), b -> {
                     MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
                     b.setMessage(overlayLabel());
-                }).bounds(cx - 210, top + 276, 208, 20).build());
+                }).bounds(cx - 210, top + 204, 208, 20).build());
         addRenderableWidget(Button.builder(lyricsLabel(), b -> {
                     MusicConfig.setShowLyrics(!MusicConfig.showLyrics());
                     b.setMessage(lyricsLabel());
-                }).bounds(cx + 2, top + 276, 208, 20).build());
-
-        addRenderableWidget(Button.builder(Component.literal("📋 管理播放清單"), b ->
-                        Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
-                .bounds(cx - 210, top + 300, 308, 20).build());
+                }).bounds(cx + 2, top + 204, 208, 20).build());
         addRenderableWidget(Button.builder(
-                        Component.literal("🎨 " + MusicConfig.panelColorName()), b ->
-                        b.setMessage(Component.literal("🎨 " + MusicConfig.cyclePanelColor())))
-                .bounds(cx + 102, top + 300, 108, 20).build());
+                        Component.literal("🎨 背景色：" + MusicConfig.panelColorName()), b ->
+                        b.setMessage(Component.literal(
+                                "🎨 背景色：" + MusicConfig.cyclePanelColor())))
+                .bounds(cx - 210, top + 228, 420, 20).build());
+        addRenderableWidget(new AbstractSliderButton(cx - 210, top + 252, 420, 20,
+                Component.empty(), (MusicConfig.glassOpacity() - 15) / 85.0) {
+            @Override
+            protected void updateMessage() {
+                setMessage(Component.literal("毛玻璃透明度：" + MusicConfig.glassOpacity() + "%"));
+            }
+
+            @Override
+            protected void applyValue() {
+                MusicConfig.setGlassOpacity(15 + (int) Math.round(value * 85));
+                updateMessage();
+            }
+        });
+        addRenderableWidget(Button.builder(Component.literal("← 返回"), b -> {
+                    settingsMode = false;
+                    rebuildWidgets();
+                }).bounds(cx - 210, top + 276, 420, 20).build());
     }
 
     private static Component lyricsLabel() {
@@ -142,8 +173,7 @@ public class MusicScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (draggingProgress) {
             int cx = width / 2;
-            draggingProgress = true;
-            MusicPlayer.get().seekToFraction((mouseX - (cx - 210)) / 420.0);
+            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - 210)) / 420.0));
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -151,7 +181,11 @@ public class MusicScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (draggingProgress && dragFraction >= 0) {
+            MusicPlayer.get().seekToFraction(dragFraction);
+        }
         draggingProgress = false;
+        dragFraction = -1;
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -162,7 +196,7 @@ public class MusicScreen extends Screen {
         if (mouseX >= cx - 210 && mouseX <= cx + 210
                 && mouseY >= top + PROGRESS_Y - 3 && mouseY <= top + PROGRESS_Y + 9) {
             draggingProgress = true;
-            MusicPlayer.get().seekToFraction((mouseX - (cx - 210)) / 420.0);
+            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - 210)) / 420.0));
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -232,7 +266,8 @@ public class MusicScreen extends Screen {
         int barX = cx - 210, barY = top + PROGRESS_Y;
         graphics.fill(barX - 1, barY - 1, barX + 421, barY + 6, 0xFF000000);
         graphics.fill(barX, barY, barX + 420, barY + 5, 0xFF2B2B2B);
-        int filled = (int) (420 * Math.min(1.0, (double) pos / dur));
+        int filled = (int) (420 * (dragFraction >= 0 ? dragFraction
+                : Math.min(1.0, dur > 0 ? (double) pos / dur : 0)));
         if (filled > 0) {
             graphics.fill(barX, barY, barX + filled, barY + 5, 0xFF3FA33F);
             graphics.fill(barX, barY, barX + filled, barY + 2, 0xFF5FC75F);
@@ -263,7 +298,7 @@ public class MusicScreen extends Screen {
         String status = player.statusMessage();
         if (!status.isEmpty()) {
             graphics.drawCenteredString(font, Component.literal(status),
-                    cx, top + 324, 0xCCCCCC);
+                    cx, top + 300, 0xCCCCCC);
         }
 
         super.render(graphics, mouseX, mouseY - slide, partialTick);

@@ -62,6 +62,9 @@ public final class MusicPlayer {
         NativeSetup.ensure();
         manager = new DefaultAudioPlayerManager();
         manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.COMMON_PCM_S16_LE);
+        // Small frame buffer so pause/volume react immediately (default is seconds).
+        manager.setFrameBufferDuration(200);
+        manager.setUseSeekGhosting(false);
         manager.registerSourceManager(new HttpAudioSourceManager());
         player = manager.createPlayer();
         player.setVolume(dev.newpipemusic.client.MusicConfig.volume());
@@ -127,8 +130,13 @@ public final class MusicPlayer {
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */
     public void play(String rawInput) {
         if (ExtractorService.looksLikePlaylist(rawInput)) {
-            enqueuePlaylist(rawInput);
-            return;
+            if (rawInput.contains("list=RD")) {
+                statusMessage = "這是 YouTube Mix（RD 清單），無法匯入，改播單首";
+                // fall through to single-track play below
+            } else {
+                enqueuePlaylist(rawInput);
+                return;
+            }
         }
         String input = dev.newpipemusic.extractor.ExtractorService.normalizeYouTubeUrl(rawInput);
         long generation = playGeneration.incrementAndGet();
@@ -347,6 +355,7 @@ public final class MusicPlayer {
                 reResolved.remove(track.sourceUrl());
                 player.playTrack(audioTrack);
                 player.setPaused(false);
+                preloadNext();
                 state.set(State.PLAYING);
                 statusMessage = "播放中";
                 ensureOutputThread();
@@ -432,6 +441,23 @@ public final class MusicPlayer {
         SourceDataLine current = line;
         if (current != null) {
             try { current.flush(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Pre-resolve the next queued song so the transition is instant. */
+    private void preloadNext() {
+        Queued next = queue.peekFirst();
+        if (next != null && next.resolved() == null && !next.sourceUrl().isBlank()) {
+            ExtractorService.resolve(next.sourceUrl())
+                    .thenAccept(track -> {
+                        // Replace the head entry with the resolved one if still queued.
+                        Queued head = queue.peekFirst();
+                        if (head != null && head.sourceUrl().equals(next.sourceUrl())) {
+                            queue.pollFirst();
+                            queue.addFirst(new Queued(track.title(), track.sourceUrl(), track));
+                        }
+                    })
+                    .exceptionally(e -> null);
         }
     }
 

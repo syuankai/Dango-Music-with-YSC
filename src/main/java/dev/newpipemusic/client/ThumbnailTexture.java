@@ -21,6 +21,8 @@ final class ThumbnailTexture {
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NORMAL).build();
     private static String loadingUrl = "";
+    private static final java.util.Set<String> attempted =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static volatile boolean ready;
 
     private ThumbnailTexture() {}
@@ -36,27 +38,31 @@ final class ThumbnailTexture {
         return ready ? LOCATION : null;
     }
 
-    /** YouTube thumbnails are JPEG/WebP; NativeImage only reads PNG, so decode via ImageIO. */
-    private static NativeImage decode(byte[] bytes) throws Exception {
+    /** Decode JPEG/PNG/WebP via LWJGL stb_image (ImageIO is unreliable inside MC). */
+    private static NativeImage decode(byte[] bytes) {
+        java.nio.ByteBuffer buffer = org.lwjgl.system.MemoryUtil.memAlloc(bytes.length);
         try {
-            return NativeImage.read(new ByteArrayInputStream(bytes));
-        } catch (Exception notPng) {
-            java.awt.image.BufferedImage buffered =
-                    javax.imageio.ImageIO.read(new ByteArrayInputStream(bytes));
-            if (buffered == null) return null;
-            int w = buffered.getWidth(), h = buffered.getHeight();
-            NativeImage image = new NativeImage(w, h, false);
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    int argb = buffered.getRGB(x, y);
-                    int abgr = (argb & 0xFF000000)
-                            | ((argb & 0xFF) << 16)
-                            | (argb & 0xFF00)
-                            | ((argb >> 16) & 0xFF);
-                    image.setPixelRGBA(x, y, abgr);
+            buffer.put(bytes).flip();
+            int[] w = new int[1], h = new int[1], channels = new int[1];
+            java.nio.ByteBuffer pixels = org.lwjgl.stb.STBImage.stbi_load_from_memory(
+                    buffer, w, h, channels, 4);
+            if (pixels == null) return null;
+            try {
+                NativeImage image = new NativeImage(w[0], h[0], false);
+                for (int y = 0; y < h[0]; y++) {
+                    for (int x = 0; x < w[0]; x++) {
+                        int i = (y * w[0] + x) * 4;
+                        int r = pixels.get(i) & 0xFF, g = pixels.get(i + 1) & 0xFF;
+                        int b = pixels.get(i + 2) & 0xFF, a = pixels.get(i + 3) & 0xFF;
+                        image.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
+                    }
                 }
+                return image;
+            } finally {
+                org.lwjgl.stb.STBImage.stbi_image_free(pixels);
             }
-            return image;
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(buffer);
         }
     }
 
@@ -78,7 +84,7 @@ final class ThumbnailTexture {
                 if (image == null) {
                     // Fallback: derive the classic JPEG thumbnail from the video id.
                     String fallback = fallbackUrl(url);
-                    if (fallback != null && !fallback.equals(url)) {
+                    if (fallback != null && !fallback.equals(url) && attempted.add(fallback)) {
                         NewPipeMusicMod.LOGGER.info(
                                 "Cover primary failed ({}), trying {}", response.statusCode(), fallback);
                         loadingUrl = fallback;

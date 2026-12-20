@@ -23,13 +23,13 @@ public final class MusicOverlay {
         Minecraft mc = Minecraft.getInstance();
         // Mini player: now playing + time + next in queue.
         String line = (player.state() == MusicPlayer.State.PAUSED ? "⏸ " : "♪ ") + now;
-        if (line.length() > 48) line = line.substring(0, 47) + "…";
+        line = truncate(mc, line, 260);
         long pos = player.positionMs() / 1000, dur = player.durationMs() / 1000;
         String time = dur > 0 ? String.format("%d:%02d / %d:%02d", pos / 60, pos % 60, dur / 60, dur % 60) : "";
         String next = player.nextTitle();
         String sub = (next.isEmpty() ? "" : "⏭ " + next)
                 + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
-        if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
+        sub = truncate(mc, sub, 260);
         String lyric = "";
         if (MusicConfig.showLyrics()) {
             lyric = player.currentLyric();
@@ -39,7 +39,7 @@ public final class MusicOverlay {
                 lyric = "歌詞載入中…";
             }
         }
-        if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
+        lyric = truncate(mc, lyric, 246);
         String key = line + "|" + sub + "|" + lyric;
         if (!key.equals(cachedKey)) {
             cachedKey = key;
@@ -86,4 +86,17 @@ public final class MusicOverlay {
 
     private MusicOverlay() {
     }
+    /** Truncate by pixel width (CJK chars are wide; char count is not enough). */
+    private static String truncate(Minecraft mc, String s, int maxWidth) {
+        if (mc.font.width(s) <= maxWidth) return s;
+        String ellipsis = "…";
+        int lo = 0, hi = s.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (mc.font.width(s.substring(0, mid) + ellipsis) <= maxWidth) lo = mid;
+            else hi = mid - 1;
+        }
+        return s.substring(0, lo) + ellipsis;
+    }
+
 }
