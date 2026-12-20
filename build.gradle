@@ -91,6 +91,10 @@ dependencies {
     shade('dev.arbjerg:lavaplayer:2.2.7') {
         exclude group: 'dev.arbjerg', module: 'lavaplayer-natives'
         exclude group: 'org.slf4j'
+        // Minecraft ships httpclient/httpcore; shading them causes JPMS split-package crash
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'commons-logging'
+        exclude group: 'commons-codec'
     }
     // A 3rd party mod, which needs to be deobfuscated from SRG names to the mappings we're using
     // implementation renamer.dependency('mezz.jei:jei-1.20.1-forge:15.20.0.129')
@@ -139,7 +143,7 @@ tasks.named('jar', Jar) {
         configurations.shade.collect { it.isDirectory() ? it : zipTree(it) }
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class', 'org/apache/http/**', 'org/apache/commons/logging/**', 'org/apache/commons/codec/**'
 }
 
 // Set the default mappings file to our default minecraft dependency
