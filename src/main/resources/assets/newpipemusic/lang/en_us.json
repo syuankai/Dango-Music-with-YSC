@@ -10,5 +10,7 @@
   "screen.newpipemusic.stop": "Stop",
   "screen.newpipemusic.volume": "Volume: %s%%",
   "screen.newpipemusic.now_playing": "Now playing: %s",
-  "command.newpipemusic.resolving": "Resolving: %s"
+  "command.newpipemusic.resolving": "Resolving: %s",
+  "screen.newpipemusic.overlay_on": "Floating overlay: ON",
+  "screen.newpipemusic.overlay_off": "Floating overlay: OFF"
 }

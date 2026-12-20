@@ -1,0 +1,30 @@
+package dev.newpipemusic.client;
+
+import dev.newpipemusic.player.MusicPlayer;
+import net.minecraft.client.Minecraft;
+import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+
+/** Floating now-playing box in the top-right corner. */
+public final class MusicOverlay {
+    public static final IGuiOverlay OVERLAY = (gui, graphics, partialTick, width, height) -> {
+        if (!MusicConfig.showOverlay()) {
+            return;
+        }
+        MusicPlayer player = MusicPlayer.get();
+        String now = player.nowPlaying();
+        if (now.isEmpty() || player.state() == MusicPlayer.State.IDLE) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        String line = (player.state() == MusicPlayer.State.PAUSED ? "⏸ " : "♪ ") + now;
+        int textWidth = mc.font.width(line);
+        int boxWidth = Math.min(textWidth + 12, width - 8);
+        int x = width - boxWidth - 4;
+        int y = 4;
+        graphics.fill(x, y, x + boxWidth, y + 16, 0x90000000);
+        graphics.drawString(mc.font, line, x + 6, y + 4, 0xFFFFFF, false);
+    };
+
+    private MusicOverlay() {
+    }
+}

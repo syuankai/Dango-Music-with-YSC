@@ -166,12 +166,12 @@ public final class MusicPlayer {
     }
 
     private void outputLoop() {
-        // COMMON_PCM_S16_LE = 48 kHz, stereo, signed 16-bit little-endian.
-        AudioFormat format = new AudioFormat(48000f, 16, 2, true, false);
+        // COMMON_PCM_S16_LE = 44.1 kHz, stereo, signed 16-bit little-endian.
+        AudioFormat format = new AudioFormat(44100f, 16, 2, true, false);
         try {
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
             line = (SourceDataLine) AudioSystem.getLine(info);
-            line.open(format, 48000 * 4); // ~1 second buffer
+            line.open(format, 44100 * 4); // ~1 second buffer
             line.start();
             while (!Thread.currentThread().isInterrupted()) {
                 AudioFrame frame = player.provide();

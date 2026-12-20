@@ -43,6 +43,12 @@ public class MusicScreen extends Screen {
                         b -> MusicPlayer.get().stop())
                 .bounds(cx + 54, y + 28, 96, 20).build());
 
+        addRenderableWidget(Button.builder(overlayLabel(), b -> {
+                    MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
+                    b.setMessage(overlayLabel());
+                })
+                .bounds(cx - 150, y + 84, 300, 20).build());
+
         addRenderableWidget(new AbstractSliderButton(cx - 150, y + 56, 300, 20,
                 Component.empty(), MusicPlayer.get().volume() / 100.0) {
             @Override
@@ -56,6 +62,11 @@ public class MusicScreen extends Screen {
                 MusicPlayer.get().setVolume((int) Math.round(value * 100));
             }
         });
+    }
+
+    private static Component overlayLabel() {
+        return Component.translatable(MusicConfig.showOverlay()
+                ? "screen.newpipemusic.overlay_on" : "screen.newpipemusic.overlay_off");
     }
 
     private void playInput() {
@@ -96,11 +107,11 @@ public class MusicScreen extends Screen {
         if (!now.isEmpty()) {
             graphics.drawCenteredString(font,
                     Component.translatable("screen.newpipemusic.now_playing", now),
-                    cx, y + 88, 0xA0FFA0);
+                    cx, y + 116, 0xA0FFA0);
         }
         String status = player.statusMessage();
         if (!status.isEmpty()) {
-            graphics.drawCenteredString(font, Component.literal(status), cx, y + 102, 0xCCCCCC);
+            graphics.drawCenteredString(font, Component.literal(status), cx, y + 130, 0xCCCCCC);
         }
     }
 

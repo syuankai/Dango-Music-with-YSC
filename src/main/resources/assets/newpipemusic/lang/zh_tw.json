@@ -10,5 +10,7 @@
   "screen.newpipemusic.stop": "停止",
   "screen.newpipemusic.volume": "音量：%s%%",
   "screen.newpipemusic.now_playing": "正在播放：%s",
-  "command.newpipemusic.resolving": "解析中：%s"
+  "command.newpipemusic.resolving": "解析中：%s",
+  "screen.newpipemusic.overlay_on": "浮空小視窗：開",
+  "screen.newpipemusic.overlay_off": "浮空小視窗：關"
 }

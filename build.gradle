@@ -9,6 +9,11 @@ plugins {
     id 'net.minecraftforge.gradle' version '[7.0,8)'
     id 'net.minecraftforge.renamer' version '1.1.8+' // Required on all versions which use SRG maps at runtime.
     id 'com.gradleup.shadow' version '9.6.1'
+    id 'net.minecraftforge.jarjar' version '0.2.3'
+}
+
+jarJar.register() {
+    archiveClassifier = null
 }
 
 version = mod_version
@@ -82,7 +87,7 @@ dependencies {
     implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
 
     // NewPipe Extractor (GPL-3.0-or-later) via JitPack
-    shade('com.github.TeamNewPipe:NewPipeExtractor:v0.27.2') {
+    implementation jarJar('com.github.TeamNewPipe:NewPipeExtractor:v0.27.2') {
         // Minecraft already ships log4j/slf4j bindings; keep ours out
         exclude group: 'org.slf4j'
         exclude group: 'commons-io'
@@ -91,7 +96,7 @@ dependencies {
     }
     // Lavaplayer (Apache-2.0) for container demux + AAC/MP3 decoding.
     // lavaplayer-natives is required: AAC decoding is native, not pure Java.
-    shade('dev.arbjerg:lavaplayer:2.2.7') {
+    implementation jarJar('dev.arbjerg:lavaplayer:2.2.7') {
         exclude group: 'org.slf4j'
         // Minecraft ships httpclient/httpcore; shading them causes JPMS split-package crash
         exclude group: 'org.apache.httpcomponents'
