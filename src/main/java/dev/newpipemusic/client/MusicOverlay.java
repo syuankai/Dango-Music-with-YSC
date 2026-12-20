@@ -29,6 +29,8 @@ public final class MusicOverlay {
         String sub = (next.isEmpty() ? "" : "⏭ " + next)
                 + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
         if (sub.length() > 48) sub = sub.substring(0, 47) + "…";
+        String lyric = MusicConfig.showLyrics() ? player.currentLyric() : "";
+        if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
         String key = line + "|" + sub + "|" + lyric;
         if (!key.equals(cachedKey)) {
             cachedKey = key;
@@ -36,8 +38,6 @@ public final class MusicOverlay {
         }
         int textWidth = Math.max(cachedWidth, mc.font.width(time));
         int boxWidth = Math.min(textWidth + 12, width - 8);
-        String lyric = MusicConfig.showLyrics() ? player.currentLyric() : "";
-        if (lyric.length() > 48) lyric = lyric.substring(0, 47) + "…";
         int boxHeight = (sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12);
         if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
         // Slide in from the right edge on song change (ease-out, 300ms).
