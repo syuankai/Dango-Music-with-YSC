@@ -16,6 +16,7 @@ public class PlaylistScreen extends Screen {
     private final Screen parent;
     private EditBox input;
     private int scroll;
+    private long openedAt;
 
     public PlaylistScreen(Screen parent) {
         super(Component.literal("管理播放清單"));
@@ -24,6 +25,7 @@ public class PlaylistScreen extends Screen {
 
     @Override
     protected void init() {
+        openedAt = System.currentTimeMillis();
         rebuild();
     }
 
@@ -86,9 +88,15 @@ public class PlaylistScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         int cx = width / 2;
-        graphics.fill(cx - 172, height / 2 - 132, cx + 172, height / 2 + 150, 0xB0101418);
-        graphics.renderOutline(cx - 172, height / 2 - 132, 344, 282, 0xFF55FF88);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        float eased = UiStyle.easeOut(Math.min(1f,
+                (System.currentTimeMillis() - openedAt) / 280f));
+        int slide = (int) ((1f - eased) * 22);
+        UiStyle.panel(graphics, cx - 172, height / 2 - 132 + slide, 344, 282, eased);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(0, slide, 0);
+        super.render(graphics, mouseX, mouseY - slide, partialTick);
+        pose.popPose();
         int count = MusicPlayer.get().queueSize();
         graphics.drawCenteredString(font,
                 Component.literal("播放清單（" + count + " 首）" + (count > ROWS ? "　滾輪捲動" : "")),

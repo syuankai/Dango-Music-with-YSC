@@ -142,18 +142,17 @@ public class MusicScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         // Slide-up + fade-in panel animation (ease-out, 220ms).
-        float progress = Math.min(1f, (System.currentTimeMillis() - openedAt) / 220f);
-        float eased = 1f - (1f - progress) * (1f - progress);
+        float progress = Math.min(1f, (System.currentTimeMillis() - openedAt) / 280f);
+        float eased = UiStyle.easeOut(progress);
         int cx0 = width / 2, panelY = height / 2 - 92;
-        int slide = (int) ((1f - eased) * 18);
-        int alpha = (int) (0xB0 * eased) << 24;
-        graphics.fill(cx0 - 162, panelY + slide, cx0 + 162, height / 2 + 118 + slide,
-                alpha | 0x101418);
-        graphics.renderOutline(cx0 - 162, panelY + slide, 324, 210,
-                ((int) (0xFF * eased) << 24) | 0x55FF88);
+        int slide = (int) ((1f - eased) * 22);
+        UiStyle.panel(graphics, cx0 - 162, panelY + slide, 324, 232, eased);
         var pose = graphics.pose();
         pose.pushPose();
-        pose.translate(0, slide, 0);
+        pose.translate(cx0, height / 2, 0);
+        float scale = 0.96f + 0.04f * eased;
+        pose.scale(scale, scale, 1f);
+        pose.translate(-cx0, -height / 2 + slide, 0);
         super.render(graphics, mouseX, mouseY - slide, partialTick);
         int cx = width / 2;
         int y = height / 2 - 60;

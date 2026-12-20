@@ -44,11 +44,11 @@ public final class MusicOverlay {
                 coverSize + 8);
         if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
         // Slide in from the right edge on song change (ease-out, 300ms).
-        float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 300f);
-        float eased = 1f - (1f - slideProgress) * (1f - slideProgress);
+        float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 380f);
+        float eased = UiStyle.easeOut(slideProgress);
         int x = width - boxWidth - 4 + (int) ((1f - eased) * (boxWidth + 8));
         int y = 4;
-        graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
+        UiStyle.panel(graphics, x, y, boxWidth, boxHeight, Math.max(0.35f, eased));
         int tx = x + 6 + coverSize;
         if (cover != null) {
             // Cover thumbnails are 16:9; crop center square via UV.
@@ -67,7 +67,8 @@ public final class MusicOverlay {
         }
         if (dur > 0) {
             int filled = (int) (boxWidth * Math.min(1.0, (double) pos / dur));
-            graphics.fill(x, y + boxHeight - 2, x + filled, y + boxHeight, 0xFF55FF55);
+            graphics.fill(x + 1, y + boxHeight - 3, x + filled, y + boxHeight - 1, 0xFF55FF88);
+            graphics.fill(x + 1, y + boxHeight - 4, x + filled, y + boxHeight - 3, 0x6655FF88);
         }
     };
 
