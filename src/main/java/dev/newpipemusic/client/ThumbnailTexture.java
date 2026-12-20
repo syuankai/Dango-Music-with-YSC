@@ -36,6 +36,30 @@ final class ThumbnailTexture {
         return ready ? LOCATION : null;
     }
 
+    /** YouTube thumbnails are JPEG/WebP; NativeImage only reads PNG, so decode via ImageIO. */
+    private static NativeImage decode(byte[] bytes) throws Exception {
+        try {
+            return NativeImage.read(new ByteArrayInputStream(bytes));
+        } catch (Exception notPng) {
+            java.awt.image.BufferedImage buffered =
+                    javax.imageio.ImageIO.read(new ByteArrayInputStream(bytes));
+            if (buffered == null) return null;
+            int w = buffered.getWidth(), h = buffered.getHeight();
+            NativeImage image = new NativeImage(w, h, false);
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int argb = buffered.getRGB(x, y);
+                    int abgr = (argb & 0xFF000000)
+                            | ((argb & 0xFF) << 16)
+                            | (argb & 0xFF00)
+                            | ((argb >> 16) & 0xFF);
+                    image.setPixelRGBA(x, y, abgr);
+                }
+            }
+            return image;
+        }
+    }
+
     private static void load(String url) {
         CompletableFuture.runAsync(() -> {
             try {
@@ -43,7 +67,8 @@ final class ThumbnailTexture {
                         .header("User-Agent", "Mozilla/5.0")
                         .timeout(Duration.ofSeconds(10)).GET().build();
                 byte[] bytes = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray()).body();
-                NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
+                NativeImage image = decode(bytes);
+                if (image == null) return;
                 Minecraft mc = Minecraft.getInstance();
                 mc.execute(() -> {
                     if (!url.equals(loadingUrl)) { image.close(); return; }

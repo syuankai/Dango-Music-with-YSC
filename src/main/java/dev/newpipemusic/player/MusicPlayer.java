@@ -49,6 +49,10 @@ public final class MusicPlayer {
     private final java.util.Deque<Queued> queue =
             new java.util.concurrent.ConcurrentLinkedDeque<>();
     private volatile boolean queueRestored;
+    private final java.util.concurrent.atomic.AtomicBoolean importingPlaylist =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicLong playGeneration =
+            new java.util.concurrent.atomic.AtomicLong();
 
     private MusicPlayer() {
         NativeSetup.ensure();
@@ -62,6 +66,19 @@ public final class MusicPlayer {
             public void onTrackEnd(AudioPlayer p, AudioTrack track,
                     com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason reason) {
                 if (reason.mayStartNext) playNext();
+            }
+
+            @Override
+            public void onTrackException(AudioPlayer p, AudioTrack track,
+                    com.sedmelluq.discord.lavaplayer.tools.FriendlyException exception) {
+                statusMessage = "播放中斷（" + exception.getMessage() + "），跳下一首";
+                playNext();
+            }
+
+            @Override
+            public void onTrackStuck(AudioPlayer p, AudioTrack track, long thresholdMs) {
+                statusMessage = "串流卡住，跳下一首";
+                playNext();
             }
         });
     }
@@ -96,10 +113,16 @@ public final class MusicPlayer {
 
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */
     public void play(String rawInput) {
+        if (ExtractorService.looksLikePlaylist(rawInput) && !rawInput.contains("watch?v=")) {
+            enqueuePlaylist(rawInput);
+            return;
+        }
         String input = dev.newpipemusic.extractor.ExtractorService.normalizeYouTubeUrl(rawInput);
+        long generation = playGeneration.incrementAndGet();
         state.set(State.LOADING);
         statusMessage = "解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
+            if (generation != playGeneration.get()) return; // superseded by a newer play()
             if (error != null) {
                 fail(rootMessage(error));
                 return;
@@ -165,13 +188,28 @@ public final class MusicPlayer {
 
     /** Import a whole YouTube playlist into the queue (lazy resolve per song). */
     public void enqueuePlaylist(String url) {
+        if (!importingPlaylist.compareAndSet(false, true)) {
+            statusMessage = "播放清單匯入中，請稍候…（不要重複按）";
+            return;
+        }
         statusMessage = "讀取 YouTube 播放清單中…";
         ExtractorService.playlist(url).whenComplete((hits, error) -> {
+            importingPlaylist.set(false);
             if (error != null) { fail(rootMessage(error)); return; }
             restoreQueueOnce();
-            for (var hit : hits) queue.addLast(new Queued(hit.title(), hit.url(), null));
+            java.util.Set<String> existing = new java.util.HashSet<>();
+            for (Queued q : queue) existing.add(q.sourceUrl());
+            int added = 0;
+            for (var hit : hits) {
+                if (existing.add(hit.url())) {
+                    queue.addLast(new Queued(hit.title(), hit.url(), null));
+                    added++;
+                }
+            }
             saveQueue();
-            statusMessage = "已匯入播放清單 " + hits.size() + " 首（清單共 " + queue.size() + " 首）";
+            statusMessage = "已匯入播放清單 " + added + " 首"
+                    + (added < hits.size() ? "（跳過重複 " + (hits.size() - added) + " 首）" : "")
+                    + "，清單共 " + queue.size() + " 首";
             if (player.getPlayingTrack() == null) playNext();
         });
     }

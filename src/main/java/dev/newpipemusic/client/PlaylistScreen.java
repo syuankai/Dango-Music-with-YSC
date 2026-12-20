@@ -92,7 +92,7 @@ public class PlaylistScreen extends Screen {
         float eased = UiStyle.easeOut(Math.min(1f,
                 (System.currentTimeMillis() - openedAt) / 280f));
         int slide = (int) ((1f - eased) * 22);
-        UiStyle.panel(graphics, cx - 172, height / 2 - 132 + slide, 344, 282, eased);
+        UiStyle.panel(graphics, cx - 172, height / 2 - 140 + slide, 344, 300, eased);
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(0, slide, 0);
@@ -101,7 +101,7 @@ public class PlaylistScreen extends Screen {
         int count = MusicPlayer.get().queueSize();
         graphics.drawCenteredString(font,
                 Component.literal("播放清單（" + count + " 首）" + (count > ROWS ? "　滾輪捲動" : "")),
-                cx, height / 2 - 126, 0xFFFFFF);
+                cx, height / 2 - 134, 0xFFFFFF);
         if (count == 0) {
             graphics.drawCenteredString(font, Component.literal("（目前是空的）"),
                     cx, height / 2 - 40, 0xAAAAAA);
