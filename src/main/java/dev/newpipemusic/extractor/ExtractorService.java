@@ -125,7 +125,11 @@ public final class ExtractorService {
     private static int score(AudioStream s) {
         int formatScore;
         MediaFormat f = s.getFormat();
-        if (f == MediaFormat.M4A) {
+        if (f == MediaFormat.WEBMA_OPUS || f == MediaFormat.OPUS) {
+            // Lavaplayer's AAC decoder chokes on YouTube's fragmented M4A;
+            // Opus in WebM decodes cleanly with the bundled natives.
+            formatScore = 500_000;
+        } else if (f == MediaFormat.M4A) {
             formatScore = 400_000;
         } else if (f == MediaFormat.MP3) {
             formatScore = 300_000;
