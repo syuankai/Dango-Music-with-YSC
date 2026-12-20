@@ -101,7 +101,22 @@ public final class ExtractorService {
     }
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {
-        return looksLikeUrl(input) ? resolveUrl(input) : searchAndResolve(input);
+        String normalized = normalizeYouTubeUrl(input);
+        return looksLikeUrl(normalized) ? resolveUrl(normalized) : searchAndResolve(normalized);
+    }
+
+    /** Extract a canonical https://youtube.com/watch?v=XXXXX from any YouTube link shape. */
+    static String normalizeYouTubeUrl(String input) {
+        if (input == null) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?:youtube\.com/(?:watch\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\.be/|music\.youtube\.com/watch\?[^\\s]*v=)([A-Za-z0-9_-]{11})")
+                .matcher(input.trim());
+        if (m.find()) {
+            return "https://youtube.com/watch?v=" + m.group(1);
+        }
+        return input.trim();
     }
 
     private static ResolvedTrack pickAudio(StreamInfo info) {
