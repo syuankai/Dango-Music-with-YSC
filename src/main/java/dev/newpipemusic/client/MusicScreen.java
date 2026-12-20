@@ -163,6 +163,7 @@ public class MusicScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      try {
         renderBackground(graphics);
         float progress = Math.min(1f, (System.currentTimeMillis() - openedAt) / 280f);
         float eased = UiStyle.easeOut(progress);
@@ -232,6 +233,9 @@ public class MusicScreen extends Screen {
 
         super.render(graphics, mouseX, mouseY - slide, partialTick);
         pose.popPose();
+      } catch (Throwable e) {
+        dev.newpipemusic.NewPipeMusicMod.LOGGER.error("Screen render failed", e);
+      }
     }
 
     @Override

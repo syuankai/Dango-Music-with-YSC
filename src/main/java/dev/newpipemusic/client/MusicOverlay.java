@@ -11,6 +11,7 @@ public final class MusicOverlay {
     private static String lastNow = "";
     private static long songChangedAt;
     public static final IGuiOverlay OVERLAY = (gui, graphics, partialTick, width, height) -> {
+      try {
         if (!MusicConfig.showOverlay()) {
             return;
         }
@@ -70,6 +71,9 @@ public final class MusicOverlay {
             graphics.fill(x + 1, y + boxHeight - 3, x + filled, y + boxHeight - 1, 0xFF55FF88);
             graphics.fill(x + 1, y + boxHeight - 4, x + filled, y + boxHeight - 3, 0x6655FF88);
         }
+      } catch (Throwable e) {
+        dev.newpipemusic.NewPipeMusicMod.LOGGER.error("Overlay render failed", e);
+      }
     };
 
     private MusicOverlay() {

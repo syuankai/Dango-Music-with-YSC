@@ -95,7 +95,8 @@ public final class MusicPlayer {
     }
 
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */
-    public void play(String input) {
+    public void play(String rawInput) {
+        String input = dev.newpipemusic.extractor.ExtractorService.normalizeYouTubeUrl(rawInput);
         state.set(State.LOADING);
         statusMessage = "解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
@@ -148,8 +149,9 @@ public final class MusicPlayer {
     public boolean hasLyrics() { return !lyrics.isEmpty(); }
 
     /** Resolve and append to the playlist; starts playing if idle. */
-    public void enqueue(String input) {
-        if (ExtractorService.looksLikePlaylist(input)) { enqueuePlaylist(input); return; }
+    public void enqueue(String rawInput) {
+        if (ExtractorService.looksLikePlaylist(rawInput)) { enqueuePlaylist(rawInput); return; }
+        String input = ExtractorService.normalizeYouTubeUrl(rawInput);
         statusMessage = "加入清單解析中：" + input;
         ExtractorService.resolve(input).whenComplete((track, error) -> {
             if (error != null) { fail(rootMessage(error)); return; }
@@ -231,7 +233,8 @@ public final class MusicPlayer {
         try {
             for (String line : java.nio.file.Files.readAllLines(playlistFile())) {
                 int tab = line.indexOf('\t');
-                if (tab > 0) queue.addLast(new Queued(line.substring(0, tab), line.substring(tab + 1), null));
+                if (tab > 0) queue.addLast(new Queued(line.substring(0, tab),
+                        ExtractorService.normalizeYouTubeUrl(line.substring(tab + 1)), null));
             }
             if (!queue.isEmpty()) statusMessage = "已還原播放清單（" + queue.size() + " 首），/music next 開始";
         } catch (java.io.IOException ignored) {}

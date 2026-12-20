@@ -126,7 +126,7 @@ public final class ExtractorService {
                 java.util.List<SearchHit> hits = new java.util.ArrayList<>();
                 for (InfoItem item : search.getRelatedItems()) {
                     if (item instanceof StreamInfoItem s && hits.size() < 5) {
-                        hits.add(new SearchHit(s.getName(), s.getUploaderName(), s.getUrl()));
+                        hits.add(new SearchHit(s.getName(), s.getUploaderName(), normalizeYouTubeUrl(s.getUrl())));
                     }
                 }
                 if (SEARCH_CACHE.size() > 32) SEARCH_CACHE.clear();
@@ -206,7 +206,7 @@ public final class ExtractorService {
     }
 
     /** Extract a canonical https://youtube.com/watch?v=XXXXX from any YouTube link shape. */
-    static String normalizeYouTubeUrl(String input) {
+    public static String normalizeYouTubeUrl(String input) {
         if (input == null) {
             return "";
         }
@@ -249,7 +249,7 @@ public final class ExtractorService {
         return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
                 best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
-                info.getUrl(), pickThumbnail(info), fallbacks);
+                normalizeYouTubeUrl(info.getUrl()), pickThumbnail(info), fallbacks);
     }
 
     private static String pickThumbnail(StreamInfo info) {

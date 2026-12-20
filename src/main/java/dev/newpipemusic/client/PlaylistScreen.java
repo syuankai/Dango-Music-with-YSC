@@ -86,6 +86,7 @@ public class PlaylistScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      try {
         renderBackground(graphics);
         int cx = width / 2;
         float eased = UiStyle.easeOut(Math.min(1f,
@@ -105,6 +106,9 @@ public class PlaylistScreen extends Screen {
             graphics.drawCenteredString(font, Component.literal("（目前是空的）"),
                     cx, height / 2 - 40, 0xAAAAAA);
         }
+      } catch (Throwable e) {
+        dev.newpipemusic.NewPipeMusicMod.LOGGER.error("Screen render failed", e);
+      }
     }
 
     @Override
