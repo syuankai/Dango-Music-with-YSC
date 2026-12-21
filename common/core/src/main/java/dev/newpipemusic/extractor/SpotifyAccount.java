@@ -204,7 +204,7 @@ public final class SpotifyAccount {
                         + "/tracks?limit=100&fields=items(track(id,name,duration_ms,artists(name),album(images))),next";
                 while (url != null && hits.size() < 200) {
                     String json = getApi(url);
-                    var root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+                    var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
                     for (var el : root.getAsJsonArray("items")) {
                         if (hits.size() >= 200) break;
                         var trEl = el.getAsJsonObject().get("track");
@@ -245,7 +245,7 @@ public final class SpotifyAccount {
                 String url = "https://api.spotify.com/v1/search?type=track&limit=20&q=" + enc(query);
                 String json = getApi(url);
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
-                var root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+                var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
                 var items = root.getAsJsonObject("tracks").getAsJsonArray("items");
                 for (var el : items) {
                     var tr = el.getAsJsonObject();
@@ -324,7 +324,7 @@ public final class SpotifyAccount {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String json = getApi("https://api.spotify.com/v1/me/albums?limit=50");
-                var items = com.google.gson.JsonParser.parseString(json).getAsJsonObject()
+                var items = new com.google.gson.JsonParser().parse(json).getAsJsonObject()
                         .getAsJsonArray("items");
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 for (var el : items) {
@@ -348,7 +348,7 @@ public final class SpotifyAccount {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String json = getApi("https://api.spotify.com/v1/albums/" + albumId + "/tracks?limit=50");
-                var items = com.google.gson.JsonParser.parseString(json).getAsJsonObject()
+                var items = new com.google.gson.JsonParser().parse(json).getAsJsonObject()
                         .getAsJsonArray("items");
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 for (var el : items) {
