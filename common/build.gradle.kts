@@ -28,15 +28,15 @@ subprojects {
     // 不用 toolchain：legacy 用 JDK 8 构建、modern 用 JDK 21 构建，都直接用当前这个 JDK
     extensions.configure<KotlinJvmProjectExtension> {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_1_8)
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
     tasks.withType<JavaCompile>().configureEach {
         if (JavaVersion.current().isJava9Compatible) {
             options.release.set(8)
         } else {
-            sourceCompatibility = "1.8"
-            targetCompatibility = "1.8"
+            sourceCompatibility = "17"
+            targetCompatibility = "17"
         }
     }
 
