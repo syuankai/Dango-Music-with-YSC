@@ -33,7 +33,7 @@ subprojects {
     }
     tasks.withType<JavaCompile>().configureEach {
         if (JavaVersion.current().isJava9Compatible) {
-            options.release.set(8)
+            options.release.set(17)
         } else {
             sourceCompatibility = "17"
             targetCompatibility = "17"
