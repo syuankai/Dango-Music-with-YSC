@@ -51,6 +51,7 @@ subprojects {
     repositories {
         mavenCentral()
         maven("https://maven.neoforged.net/releases/") { name = "NeoForge" }
+        maven("https://jitpack.io")
     }
 
     // 共用代码 + 这个 Minecraft 版本专用的写法
