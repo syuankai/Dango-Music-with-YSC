@@ -19,23 +19,21 @@ import kotlin.math.max
 
 /**
  * 底部悬浮的胶囊播放条：左边一张旋转的唱片（点它展开正在播放页）和当前歌曲（红心 / 加到歌单），中间播放模式 / 上一首 / 播放 / 下一首 / 队列，
- * 右边音质 / 均衡器 / 变速变调 + 音量（一个小喇叭，鼠标移上去才在上面弹出竖着的音量条），底部进度条
+ * 右边均衡器 / 变速变调 + 音量（一个小喇叭，鼠标移上去才在上面弹出竖着的音量条），底部进度条
  */
 internal class PlayerBar(private val screen: MusicScreen, private val module: NeteaseMusicModule) {
     private val ui = screen.ui
     /** 变速变调、均衡器的按钮和面板（同时只开一个） */
-    val tune = TunePanel(ui).also { t -> t.onOpen = { eq.open = false; add.open = false; quality.open = false } }
-    val eq: EqPanel = EqPanel(ui).also { e -> e.onOpen = { tune.open = false; add.open = false; quality.open = false } }
+    val tune = TunePanel(ui).also { t -> t.onOpen = { eq.open = false; add.open = false } }
+    val eq: EqPanel = EqPanel(ui).also { e -> e.onOpen = { tune.open = false; add.open = false } }
     /** 红心旁边的"+"：加到自建歌单 */
-    val add: AddPanel = AddPanel(ui).also { a -> a.onOpen = { tune.open = false; eq.open = false; quality.open = false } }
-    /** 右边的音质标签：给当前这首换音质 */
-    val quality: QualityPanel = QualityPanel(ui).also { q -> q.onOpen = { tune.open = false; eq.open = false; add.open = false } }
+    val add: AddPanel = AddPanel(ui).also { a -> a.onOpen = { tune.open = false; eq.open = false } }
     /** 开着的那个面板（没开是空的）：画下面的内容时鼠标在这里不算悬停 */
-    val popupRect: LayoutBounds get() = listOf(eq.panelRect, tune.panelRect, add.panelRect, quality.panelRect, volPop).firstOrNull { it.width > 0f } ?: LayoutBounds()
+    val popupRect: LayoutBounds get() = listOf(eq.panelRect, tune.panelRect, add.panelRect, volPop).firstOrNull { it.width > 0f } ?: LayoutBounds()
 
     /** (mx, my) 在不在任何一个面板上（正在收起的也算） */
     fun popupAt(mx: Int, my: Int): Boolean =
-        listOf(eq.panelRect, tune.panelRect, add.panelRect, quality.panelRect, volPop).any { it.width > 0f && it.contains(mx, my) }
+        listOf(eq.panelRect, tune.panelRect, add.panelRect, volPop).any { it.width > 0f && it.contains(mx, my) }
 
     private var lastSubtitle = ""
     private var subtitleAt = 0L
@@ -83,8 +81,8 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
     private val discBeat = Spring(300f, 18f)
     private val discHover = Spring(300f, 22f)
 
-    /** 弹出的小面板（变速变调 / 均衡器 / 加到歌单 / 音质）有没有开着的 */
-    val panelOpen: Boolean get() = tune.open || eq.open || add.open || quality.open
+    /** 弹出的小面板（变速变调 / 均衡器 / 加到歌单）有没有开着的 */
+    val panelOpen: Boolean get() = tune.open || eq.open || add.open
 
     /**
      * 把播放器那边的事（房主不让控制、这首放不了跳过了、房间里有人放不了）变成界面上的提示。
@@ -120,7 +118,6 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         tune.open = false
         eq.open = false
         add.open = false
-        quality.open = false
     }
 
     /**
@@ -249,22 +246,18 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
             }
         }
 
-        // 右：音质、均衡器、变速变调 + 小喇叭
+        // 右：均衡器、变速变调 + 小喇叭
         val vy = cy
         val rightEdge = bar.right - 30f - 14f
-        val qualityW = if (quality.available) quality.buttonWidth() + 4f else 0f
         volBtn = LayoutBounds(rightEdge + 14f - 32f, vy - 14f, 32f, 28f)
         val tuneX = volBtn.x - BTN_STEP
         // 变速变调紧挨着音量，均衡器再往左一个
         tune.drawButton(LayoutBounds(tuneX, vy - 14f, 32f, 28f), vy)
         eq.drawButton(LayoutBounds(tuneX - BTN_STEP, vy - 14f, 32f, 28f), vy)
-        // 和均衡器之间留 4，和均衡器、调音之间的间距一样
-        if (qualityW > 0f) quality.drawButton(tuneX - BTN_STEP - qualityW, vy)
         drawVolume(bar, vy)
         tune.drawPanel(bar)
         eq.drawPanel(bar)
         add.drawPanel(bar)
-        quality.drawPanel(bar)
     }
 
     /**
@@ -511,7 +504,6 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         if (tune.mouseDown(mx, my)) return true
         if (eq.mouseDown(mx, my)) return true
         if (add.mouseDown(mx, my)) return true
-        if (quality.mouseDown(mx, my)) return true
         if (progRect.expand(0f, 6f).contains(mx, my)) {
             if (MusicPlayer.shownDurationMs > 0) {
                 seeking = true

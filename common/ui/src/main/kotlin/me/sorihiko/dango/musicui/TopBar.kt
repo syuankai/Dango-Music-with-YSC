@@ -8,8 +8,7 @@ import me.sorihiko.dango.music.MusicPlayer
 import me.sorihiko.dango.music.MusicScreen
 import me.sorihiko.dango.music.MusicSource
 import me.sorihiko.dango.music.MusicSources
-import me.sorihiko.dango.music.NativeAccounts
-import me.sorihiko.dango.music.NeteaseApi
+import dev.newpipemusic.extractor.SpotifyAccount
 import me.sorihiko.dango.party.ListenParty
 import me.sorihiko.dango.platform.Keys
 import me.sorihiko.dango.ui.LayoutBounds
@@ -216,8 +215,9 @@ internal class TopBar(private val screen: MusicScreen) {
         }
     }
 
+    /** Only Spotify has an account; YouTube/SoundCloud need no login. */
     private fun loggedIn(source: MusicSource): Boolean =
-        if (source == MusicSource.YOUTUBE) NeteaseApi.loggedIn else NativeAccounts.get(source) != null
+        source == MusicSource.SPOTIFY && SpotifyAccount.isLoggedIn()
 
     /**
      * 账号：头像 + 昵称（没登录时是"登录"），右边是当前音源，点开菜单切换音源 / 退出登录。
@@ -225,20 +225,15 @@ internal class TopBar(private val screen: MusicScreen) {
      */
     private fun drawAccount(right: Float, y: Float, h: Float, showName: Boolean): Float {
         val source = MusicSources.selected
-        val native = source != MusicSource.YOUTUBE
-        val account = if (native) NativeAccounts.get(source) else null
-        val logged = if (native) account != null else NeteaseApi.loggedIn
+        val logged = loggedIn(source)
 
         val chipLabel = I18n.text(source.label)
         val chipW = ui.width(chipLabel, 10f, Theme.FONT_MEDIUM) + 26f
         val font = if (logged) Theme.FONT_REGULAR else Theme.FONT_SEMIBOLD
         val name = if (logged) {
-            val who = if (native) account!!.nickname.ifEmpty { I18n.text(source.label) + " · " + account.userId }
-                else NeteaseApi.nickname.ifEmpty { I18n.text("Logged in") }
-            if (showName) ui.trim(who, 92f, 12f) else ""
+            if (showName) "Spotify" else ""
         } else I18n.text("Log in")
-        // 酷狗概念版：昵称后面带"· 概念版"
-        val badge = if (logged && showName && native && account!!.concept) " · " + I18n.text("Lite") else ""
+        val badge = ""
         val nameW = ui.width(name, 12f, font) + (if (badge.isEmpty()) 0f else ui.width(badge, 12f))
         val w = 4f + 24f + (if (nameW > 0f) 8f + nameW + 9f else 7f) + chipW + 5f
         val ub = LayoutBounds(right - w, y, w, h)
@@ -258,9 +253,7 @@ internal class TopBar(private val screen: MusicScreen) {
         val who = LayoutBounds(ub.x, y, chip.x - 4f - ub.x, h)
         val ty = y + h / 2f - 12f * 0.39f - 0.5f
         if (logged) {
-            val aurl = if (native) account!!.avatarUrl else NeteaseApi.avatarUrl
-            val avatarKey = if (native) "u:${source.key}:${account!!.userId}:$aurl" else "u:${NeteaseApi.userId}"
-            ui.drawCover(av, if (aurl.isNotEmpty()) CoverCache.rounded(avatarKey, aurl, 0.5f) else null, 12f)
+            ui.drawCover(av, null, 12f)
             ui.text(name, av.right + 8f, ty, 12f, Theme.TEXT_PRIMARY)
             if (badge.isNotEmpty()) ui.text(badge, av.right + 8f + ui.width(name, 12f), ty, 12f, Theme.TEXT_SECONDARY)
             menuRects += who
@@ -412,7 +405,7 @@ internal class TopBar(private val screen: MusicScreen) {
                 ui.hits += row0 to {
                     menuOpen = false
                     try {
-                        if (current == MusicSource.YOUTUBE) NeteaseApi.logout() else NativeAccounts.logout(current)
+                        SpotifyAccount.logout()
                         Library.refreshAll()
                     } catch (_: Exception) { Library.showStatus("Unable to clear the saved login. Please try again.") }
                 }

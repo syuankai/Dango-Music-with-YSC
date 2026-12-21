@@ -3,4 +3,17 @@ dependencies {
     "implementation"("org.jcraft:jorbis:0.0.17")     // Ogg Vorbis 解码
     "implementation"("javazoom:jlayer:1.0.1")       // MP3 解码
     "implementation"("com.google.zxing:core:3.3.3") // 登录二维码
+    // YouTube WebM/Opus + M4A/AAC decoding (same version as native edition).
+    // Natives are required: Opus/AAC decoding is native, not pure Java.
+    // Minecraft ships slf4j/httpclient; shading them causes JPMS split-package crashes.
+    "implementation"("dev.arbjerg:lavaplayer:2.2.7") {
+        exclude(group = "org.slf4j")
+        exclude(group = "org.apache.httpcomponents")
+        exclude(group = "commons-logging")
+        exclude(group = "commons-codec")
+        exclude(group = "commons-io")
+        exclude(group = "org.apache.commons", module = "commons-lang3")
+    }
+    "implementation"("dev.arbjerg:lava-common:2.2.7")
+    "implementation"("dev.arbjerg:lavaplayer-natives:2.2.7")
 }

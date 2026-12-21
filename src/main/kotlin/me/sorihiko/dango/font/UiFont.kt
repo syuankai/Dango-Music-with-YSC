@@ -11,7 +11,6 @@ import java.awt.Color
 import java.awt.Font
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
-import java.awt.image.DataBufferByte
 import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -101,7 +100,7 @@ class UiFont(
         var atlasW = 256
         while (atlasW * atlasW < totalArea) atlasW *= 2
 
-        val atlasImage = BufferedImage(atlasW, atlasW, BufferedImage.TYPE_BYTE_GRAY)
+        val atlasImage = BufferedImage(atlasW, atlasW, BufferedImage.TYPE_INT_ARGB)
         val g = atlasImage.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.font = font
@@ -141,9 +140,15 @@ class UiFont(
         }
         g.dispose()
 
-        val pixels = (atlasImage.raster.dataBuffer as DataBufferByte).data
-        val buffer = BufferUtils.createByteBuffer(pixels.size)
-        buffer.put(pixels)
+        // White RGB + glyph coverage in alpha (font.frag reads .a).
+        // A single-channel GL_RED atlas rendered blank for Latin text in-game
+        // (texture swizzle/state interaction); RGBA matches the working CJK path.
+        val argb = (atlasImage.raster.dataBuffer as java.awt.image.DataBufferInt).data
+        val buffer = BufferUtils.createByteBuffer(argb.size * 4)
+        for (px in argb) {
+            buffer.put(0xFF.toByte()).put(0xFF.toByte()).put(0xFF.toByte())
+            buffer.put((px ushr 24).toByte())
+        }
         buffer.flip()
 
         if (this.textureId != 0) {
@@ -160,11 +165,11 @@ class UiFont(
             GL11.glTexImage2D(
                 GL11.GL_TEXTURE_2D,
                 0,
-                GL11.GL_RED,
+                GL11.GL_RGBA8,
                 atlasW,
                 atlasW,
                 0,
-                GL11.GL_RED,
+                GL11.GL_RGBA,
                 GL11.GL_UNSIGNED_BYTE,
                 data
             )

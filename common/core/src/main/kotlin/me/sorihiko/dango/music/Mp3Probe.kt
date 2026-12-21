@@ -21,6 +21,9 @@ internal object Mp3Probe {
                 }
             }
             tag(4, "ftyp") -> "mp4"
+            // EBML header: WebM/Matroska (YouTube Opus streams)
+            bytes.size >= 4 && (bytes[0].toInt() and 255) == 0x1A && (bytes[1].toInt() and 255) == 0x45 &&
+                (bytes[2].toInt() and 255) == 0xDF && (bytes[3].toInt() and 255) == 0xA3 -> "webm"
             tag(0, "RIFF") -> "riff"
             tag(0, "ID3") -> "id3"
             bytes.firstOrNull()?.toInt()?.and(255) == 255 -> "mpeg-like"

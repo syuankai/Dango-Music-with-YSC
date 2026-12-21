@@ -240,7 +240,6 @@ object MusicPlayer {
         current = track
         state = State.LOADING
         message = "加载中…"
-        PlaybackQuality.override = null
         playingQuality = ""
         loader.execute { load(gen, track) }
         if (radio != null && idx >= q.size - 2) extendRadio(null)
@@ -281,7 +280,7 @@ object MusicPlayer {
 
     private fun canPlay(track: NeteaseTrack): Boolean {
         if (party.role != me.sorihiko.dango.party.ListenParty.Role.NONE && CloudDrives.privateTrack(track)) {
-            message = "Private Kugou cloud tracks cannot be shared in Listen Together. Leave the room to play them."
+            message = "Private tracks cannot be shared in Listen Together. Leave the room to play them."
             return false
         }
         if (me.sorihiko.dango.party.ListenParty.role == me.sorihiko.dango.party.ListenParty.Role.NONE || me.sorihiko.dango.party.ListenParty.supportsSource(track.source)) return true
@@ -305,25 +304,8 @@ object MusicPlayer {
         current = track
         state = State.LOADING
         message = "加载中…"
-        PlaybackQuality.override = null
         playingQuality = ""
         loader.execute { load(gen, track, startAt, paused) }
-    }
-
-    /** 播放栏上换音质：这首按新音质重新取地址、下载，从现在的位置接着放（暂停着的照旧暂停） */
-    @Synchronized fun reloadWithQuality(quality: AudioQuality) {
-        val track = current ?: return
-        if (!active || external) return
-        PlaybackQuality.override = quality
-        val position = positionMs
-        val paused = state == State.PAUSED
-        val gen = ++generation
-        stopLine()
-        audio = null
-        state = State.LOADING
-        message = "加载中…"
-        playingQuality = ""
-        loader.execute { load(gen, track, { position }, paused) }
     }
 
     /** 一起听：房主放成员点的歌，插在当前这首后面，放完接着原来的队列 */
@@ -448,14 +430,11 @@ object MusicPlayer {
         try {
             val url = MusicSources.api(track.source).songUrl(track)
             if (gen != generation) return
-            if (url == null) return fail(gen, if (track.source == MusicSource.YOUTUBE) "拿不到播放地址"
-                else if (NativeAccounts.get(track.source) != null) "No playable MP3. Your login may have expired, or this song is restricted by membership or region."
-                else "No guest MP3 available. Login, payment or regional restrictions may apply.")
+            if (url == null) return fail(gen, "拿不到播放地址")
             val bytes = SourceHttp.bytes(url.url, "")
             if (gen != generation) return
             if (bytes == null || bytes.isEmpty() || (!track.cloud && bytes.size < 10_000)) {
-                return fail(gen, if (track.source != MusicSource.YOUTUBE) "Unable to download this guest MP3. Try another song."
-                    else if (NeteaseApi.loggedIn) "这首歌没有播放权限" else "需要登录才能播放（VIP 歌曲）")
+                return fail(gen, "串流下載失敗，換一首試試")
             }
             // Cloud list duration units are not reliable. Use compressed audio timing before enabling seeking.
             val measuredDuration = if (track.cloud) AudioAnalysis.duration(bytes) { gen == generation } else 0L

@@ -118,6 +118,11 @@ subprojects {
         relocate("com.jcraft", "me.sorihiko.dango.shadow.jcraft")
         relocate("com.google.zxing", "me.sorihiko.dango.shadow.zxing")
         exclude("module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
+        // Lavaplayer natives: keep desktop platforms only (all-platform jar is ~38 MB).
+        // Do NOT relocate com.sedmelluq / natives: JNI names and /natives/... resources must stay.
+        exclude("natives/win-x86/**", "natives/linux-x86/**", "natives/linux-arm/**",
+            "natives/linux-armhf/**", "natives/linux-aarch32/**",
+            "natives/linux-musl-x86-64/**", "natives/linux-musl-aarch64/**")
         // META-INF/versions 已经去掉了，就不能再声明 Multi-Release，
         // 否则 Forge 1.20.1 加载 jar 时找不到这个目录直接崩溃（Shadow 9 默认会加这一行）
         addMultiReleaseAttribute.set(false)

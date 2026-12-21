@@ -46,9 +46,10 @@ internal interface AudioDecoder : Closeable {
         fun open(bytes: ByteArray): AudioDecoder = when (Mp3Probe.kind(bytes)) {
             "flac" -> Flac(bytes)
             "ogg-vorbis" -> Vorbis(bytes)
-            "ogg-opus" -> throw SourceAccessException("Ogg Opus audio is not supported yet.")
-            "ogg" -> throw SourceAccessException("Unrecognized Ogg audio encoding.")
-            else -> Mp3(bytes)
+            // YouTube streams are WebM/Opus (or M4A/AAC): Lavaplayer demuxes + decodes them.
+            "webm", "mp4", "ogg-opus", "ogg" -> Lava(bytes)
+            "id3", "mpeg-like" -> Mp3(bytes)
+            else -> Lava(bytes)
         }
     }
 }
@@ -100,4 +101,158 @@ private class Flac(bytes: ByteArray) : AudioDecoder {
     private val reader = FlacReader(bytes)
     override fun read(): AudioDecoder.Frame? = reader.readFrame()?.let { AudioDecoder.Frame(it.samples, it.samples.size, it.rate, it.channels) }
     override fun close() = reader.close()
+}
+
+/**
+ * Lavaplayer path for containers the pure-Java decoders cannot handle
+ * (WebM/Opus from YouTube, M4A/AAC, Ogg Opus). The downloaded bytes are
+ * written to a temp file and loaded through LocalAudioSourceManager;
+ * output is COMMON_PCM_S16_LE (44.1 kHz stereo s16le), converted to the
+ * shared Frame shape. Native connector is extracted once (see [LavaNatives]).
+ */
+private class Lava(bytes: ByteArray) : AudioDecoder {
+    private val manager: com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager
+    private val player: com.sedmelluq.discord.lavaplayer.player.AudioPlayer
+    private val track: com.sedmelluq.discord.lavaplayer.track.AudioTrack
+    private val tempFile: java.io.File
+    @Volatile private var ended = false
+    @Volatile private var failure: String? = null
+
+    init {
+        LavaNatives.ensure()
+        tempFile = java.io.File.createTempFile("miusplayer-", ".audio")
+        tempFile.deleteOnExit()
+        java.nio.file.Files.write(tempFile.toPath(), bytes)
+        manager = LavaNatives.manager()
+        player = manager.createPlayer()
+        player.addListener(object : com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter() {
+            override fun onTrackEnd(p: com.sedmelluq.discord.lavaplayer.player.AudioPlayer,
+                                    t: com.sedmelluq.discord.lavaplayer.track.AudioTrack,
+                                    reason: com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason) {
+                ended = true
+            }
+            override fun onTrackException(p: com.sedmelluq.discord.lavaplayer.player.AudioPlayer,
+                                          t: com.sedmelluq.discord.lavaplayer.track.AudioTrack,
+                                          e: com.sedmelluq.discord.lavaplayer.tools.FriendlyException) {
+                failure = e.message ?: "decode failed"
+                ended = true
+            }
+        })
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var loaded: com.sedmelluq.discord.lavaplayer.track.AudioTrack? = null
+        var loadError: String? = null
+        manager.loadItem(com.sedmelluq.discord.lavaplayer.track.AudioReference(tempFile.absolutePath, null),
+            object : com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler {
+                override fun trackLoaded(t: com.sedmelluq.discord.lavaplayer.track.AudioTrack) { loaded = t; latch.countDown() }
+                override fun playlistLoaded(pl: com.sedmelluq.discord.lavaplayer.track.AudioPlaylist) {
+                    loaded = pl.tracks.firstOrNull(); latch.countDown()
+                }
+                override fun noMatches() { loadError = "No decodable audio was found."; latch.countDown() }
+                override fun loadFailed(e: com.sedmelluq.discord.lavaplayer.tools.FriendlyException) {
+                    loadError = e.message ?: "load failed"; latch.countDown()
+                }
+            })
+        if (!latch.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+            cleanup()
+            throw SourceAccessException("Audio decode timed out.")
+        }
+        track = loaded ?: run {
+            cleanup()
+            throw SourceAccessException(loadError ?: "No decodable audio was found.")
+        }
+        player.playTrack(track)
+    }
+
+    override fun read(): AudioDecoder.Frame? {
+        while (true) {
+            val frame = player.provide(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (frame != null) {
+                if (frame.isTerminator) return null
+                val data = frame.data
+                val len = minOf(frame.dataLength, data.size) / 2
+                if (len <= 0) continue
+                val pcm = ShortArray(len)
+                for (i in 0 until len) {
+                    pcm[i] = ((data[i * 2].toInt() and 255) or (data[i * 2 + 1].toInt() shl 8)).toShort()
+                }
+                // COMMON_PCM_S16_LE: 44.1 kHz, stereo
+                return AudioDecoder.Frame(pcm, len, 44100, 2)
+            }
+            failure?.let { throw SourceAccessException(it) }
+            if (ended || player.playingTrack == null) return null
+        }
+    }
+
+    override fun skipTo(ms: Long, active: () -> Boolean): Float {
+        if (ms <= 0) return 0f
+        if (track.isSeekable) {
+            track.position = ms
+            return ms.toFloat()
+        }
+        return super.skipTo(ms, active)
+    }
+
+    private fun cleanup() {
+        try { player.destroy() } catch (_: Exception) {}
+        try { tempFile.delete() } catch (_: Exception) {}
+    }
+
+    override fun close() {
+        try { player.stopTrack() } catch (_: Exception) {}
+        cleanup()
+    }
+}
+
+/** Shared Lavaplayer manager + one-time native connector extraction. */
+private object LavaNatives {
+    @Volatile private var done = false
+    private var shared: com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager? = null
+
+    @Synchronized fun manager(): com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager {
+        shared?.let { return it }
+        val m = com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager()
+        m.configuration.outputFormat = com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats.COMMON_PCM_S16_LE
+        m.setFrameBufferDuration(200)
+        m.setUseSeekGhosting(false)
+        m.registerSourceManager(com.sedmelluq.discord.lavaplayer.source.local.LocalAudioSourceManager())
+        shared = m
+        return m
+    }
+
+    @Synchronized fun ensure() {
+        if (done) return
+        done = true
+        try {
+            val os = System.getProperty("os.name", "").lowercase(java.util.Locale.ROOT)
+            val arch = System.getProperty("os.arch", "").lowercase(java.util.Locale.ROOT)
+            val arm = arch.contains("aarch64") || arch.contains("arm64")
+            val system: String
+            val connectorFile: String
+            when {
+                os.contains("win") -> { system = "win-x86-64"; connectorFile = "connector.dll" }
+                os.contains("mac") || os.contains("darwin") -> { system = "darwin"; connectorFile = "libconnector.dylib" }
+                else -> { system = if (arm) "linux-aarch64" else "linux-x86-64"; connectorFile = "libconnector.so" }
+            }
+            val dir = java.nio.file.Path.of("config", "miusplayer-natives", system)
+            java.nio.file.Files.createDirectories(dir)
+            if (system.startsWith("win")) {
+                extract(system, "libmpg123-0.dll", dir)?.let {
+                    System.setProperty("lava.native.libmpg123-0.path", it.toString())
+                }
+            }
+            extract(system, connectorFile, dir)?.let {
+                System.setProperty("lava.native.connector.path", it.toString())
+            }
+        } catch (_: Exception) {
+            // Lavaplayer's own resource loader may still succeed; decode errors surface per-track.
+        }
+    }
+
+    private fun extract(system: String, file: String, dir: java.nio.file.Path): java.nio.file.Path? {
+        val resource = "/natives/$system/$file"
+        val input = LavaNatives::class.java.getResourceAsStream(resource) ?: return null
+        val out = dir.resolve(file)
+        input.use { java.nio.file.Files.copy(it, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        return out
+    }
 }

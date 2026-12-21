@@ -884,7 +884,7 @@ class MusicScreen(
             return
         }
         if (login.visible) {
-            login.keyTyped(keyCode)
+            login.keyTyped(typedChar, keyCode)
             return
         }
         // 右键菜单开着：Esc / 退格先关掉它

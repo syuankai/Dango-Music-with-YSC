@@ -128,9 +128,6 @@ class NeteaseMusicModule : Module() {
     @ModuleValue("Toggle lyrics", "Hotkey to turn lyrics on or off")
     private val keyLyrics = IntValue(-100, 255, 0)
 
-    @ModuleValue("Default audio quality", "Quality every song starts with; you can change it for the current song on the player bar")
-    private val audioQuality = IntValue(0, 2, 1)
-
     @ModuleValue("Volume normalization", "Keep songs at a similar loudness")
     private val normalize = BooleanValue(true)
 
@@ -344,7 +341,6 @@ class NeteaseMusicModule : Module() {
         MusicPlayer.repeatOne = repeatOne.get()
 
         MusicPlayer.normalize = normalize.get()
-        me.sorihiko.dango.music.PlaybackQuality.default = me.sorihiko.dango.music.AudioQuality.values()[audioQuality.value.coerceIn(0, 2)]
 
         // 环境音效：设置和玩家周围的环境交给解码线程
         EnvironmentAudio.enabled = envAudio.get()

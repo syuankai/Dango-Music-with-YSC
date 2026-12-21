@@ -9,9 +9,9 @@ import me.sorihiko.dango.ui.Theme
 import me.sorihiko.dango.utils.Color
 
 /**
- * 中英混排：把一串文字按"拉丁字符 / 其它字符"切成几段，
- *   拉丁段用菜单字体（Inter，跟着液态玻璃一起画），
- *   中日韩和符号段用平滑字体（先记下来，玻璃画完后 [flush] 统一画）。
+ * 中英混排：所有文字都走系统平滑字体（先记下来，玻璃画完后 [flush] 统一画）。
+ * 原本拉丁段用打包的 Inter 字形圖集，但在遊戲裡英文不顯示（中文正常），
+ * 改走和中文同一條系統字體路徑（Segoe UI / 微軟雅黑都有完整拉丁字形）。
  * 坐标都是调用方的逻辑坐标，y 是文字顶部。
  */
 class MixedText {
@@ -22,7 +22,6 @@ class MixedText {
         /** 中文字比同字号的 Inter 显得大一点，稍微缩一下 */
         private const val CJK_SCALE = 0.96f
 
-        private fun isLatin(c: Char) = c.code in 32..126
         fun bold(font: String) = font == Theme.FONT_SEMIBOLD || font == Theme.FONT_DISPLAY
         private fun style(bold: Boolean) = if (bold) CjkStyle.BOLD else CjkStyle.PLAIN
     }
@@ -45,39 +44,14 @@ class MixedText {
         shiftY = 0f
     }
 
-    private inline fun segments(s: String, f: (String, Boolean) -> Unit) {
-        var i = 0
-        while (i < s.length) {
-            val latin = isLatin(s[i])
-            var j = i + 1
-            while (j < s.length && isLatin(s[j]) == latin) j++
-            f(s.substring(i, j), latin)
-            i = j
-        }
-    }
-
-    fun width(s: String, size: Float, font: String = Theme.FONT_REGULAR): Float {
-        var w = 0f
-        segments(s) { seg, latin ->
-            w += if (latin) Theme.textWidth(seg, size, font) else gfx.cjkWidth(seg, size * CJK_SCALE, style(bold(font)))
-        }
-        return w
-    }
+    fun width(s: String, size: Float, font: String = Theme.FONT_REGULAR): Float =
+        gfx.cjkWidth(s, size * CJK_SCALE, style(bold(font)))
 
     fun text(ctx: RenderContext, s: String, x: Float, y: Float, size: Float, color: Color, font: String = Theme.FONT_REGULAR) {
         if (s.isEmpty()) return
         val opacity = ctx.getOpacity()
-        var pen = x
-        segments(s) { seg, latin ->
-            if (latin) {
-                Theme.drawText(ctx, seg, pen, y + size * 0.39f, size, font, color)
-                pen += Theme.textWidth(seg, size, font)
-            } else {
-                val cs = size * CJK_SCALE
-                runs += CjkRun(seg, pen + shiftX, y + size * BASELINE + shiftY, cs, color.r, color.g, color.b, color.a * opacity, style(bold(font)), clip, false)
-                pen += gfx.cjkWidth(seg, cs, style(bold(font)))
-            }
-        }
+        val cs = size * CJK_SCALE
+        runs += CjkRun(s, x + shiftX, y + size * BASELINE + shiftY, cs, color.r, color.g, color.b, color.a * opacity, style(bold(font)), clip, false)
     }
 
     /** 图标符号（⌂ ≡ ♫ ♥ ↻ ⇄ ▶ …），按可见部分居中在 (cx, cy) */

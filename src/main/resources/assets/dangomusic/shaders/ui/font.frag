@@ -10,6 +10,6 @@ uniform float u_Opacity;
 in vec2 uv;
 
 void main() {
-    float alpha = texture(u_Font, uv).r;
+    float alpha = texture(u_Font, uv).a;
     fragColor = vec4(u_Color.rgb, u_Color.a * alpha * u_Opacity);
 }

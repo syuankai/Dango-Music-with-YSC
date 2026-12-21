@@ -73,6 +73,28 @@ public final class SpotifyAccount {
                 : "Spotify：已登入";
     }
 
+    /** Save the user's own Spotify app Client ID (from the login dialog). */
+    public static synchronized void setClientId(String id) {
+        clientId = id == null ? "" : id.trim();
+        try {
+            java.nio.file.Files.createDirectories(configFile().getParent());
+        } catch (Exception ignored) {}
+        save();
+    }
+
+    public static boolean hasClientId() {
+        if (clientId.isBlank()) reload();
+        return !clientId.isBlank();
+    }
+
+    /** Forget tokens, keep the Client ID. */
+    public static synchronized void logout() {
+        refreshToken = "";
+        accessToken = "";
+        accessTokenExpiry = 0;
+        save();
+    }
+
     public static boolean isLoggedIn() {
         if (clientId.isBlank()) reload();
         return !refreshToken.isBlank();
@@ -128,6 +150,7 @@ public final class SpotifyAccount {
 
     private static synchronized void save() {
         try {
+            java.nio.file.Files.createDirectories(configFile().getParent());
             Files.writeString(configFile(),
                     "client_id=" + clientId + "\nrefresh_token=" + refreshToken + "\n");
         } catch (Exception ignored) {}

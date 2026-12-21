@@ -54,7 +54,6 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
         "cockpitSide" to listOf("Left", "Right"),
         "cockpitColors" to listOf("Cover color", "Custom color", "Cover gradient", "Rainbow", "Aurora"),
         "audioOutput" to listOf("Auto", "Java Sound", "Game audio (OpenAL)"),
-        "audioQuality" to listOf("Standard quality", "High quality", "Lossless quality"),
     )
 
     /** 显示成百分比的选项 */
@@ -309,7 +308,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
         // 先取走，免得落进最后的 Hotkeys 组
         val updates = player.take(listOf("checkUpdates"))
         val language = player.take(listOf("language"))
-        val playback = player.take(listOf("volume", "audioQuality", "normalize", "audioOutput"))
+        val playback = player.take(listOf("volume", "normalize", "audioOutput"))
         val environment = player.take(listOf("envAudio", "envRain", "envStrength", "envRays"))
         // 别的播放器只在 Windows 10+ 读得到，其它系统不显示
         val otherPlayers = player.take(listOf("systemMedia", "systemMediaOffset"))
@@ -320,8 +319,8 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
                 Group("Interface", "Language", player.m, false, language),
                 Group("Updates", "GitHub releases", player.m, false, updates),
             )),
-            Section("Playback", "Volume, quality and sound effects", listOfNotNull(
-                Group("Player", "Volume and quality", player.m, false, playback),
+            Section("Playback", "Volume and sound effects", listOfNotNull(
+                Group("Player", "Volume", player.m, false, playback),
                 Group("Environment audio", "Sound around you", player.m, false, environment),
                 otherPlayers?.let { Group("Other players", "Windows media", player.m, false, it) },
             )),

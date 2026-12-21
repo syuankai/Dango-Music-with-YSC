@@ -113,9 +113,28 @@ public final class ExtractorService {
         }, EXECUTOR);
     }
 
-    public record SearchHit(String title, String uploader, String url, String coverUrl) {
+    public record SearchHit(String title, String uploader, String url, String coverUrl, long durationSeconds) {
+        public SearchHit(String title, String uploader, String url, String coverUrl) {
+            this(title, uploader, url, coverUrl, 0);
+        }
         public SearchHit(String title, String uploader, String url) {
-            this(title, uploader, url, "");
+            this(title, uploader, url, "", 0);
+        }
+    }
+
+    private static String thumbOf(StreamInfoItem s) {
+        try {
+            var thumbs = s.getThumbnails();
+            if (thumbs == null || thumbs.isEmpty()) return "";
+            return thumbs.stream()
+                    .filter(i -> i.getUrl() != null && !i.getUrl().isBlank())
+                    .min(java.util.Comparator.comparingInt(i -> {
+                        int w = i.getWidth();
+                        return w <= 0 ? 9999 : Math.abs(w - 320);
+                    }))
+                    .map(org.schabi.newpipe.extractor.Image::getUrl).orElse("");
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -132,8 +151,9 @@ public final class ExtractorService {
                         ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
                 java.util.List<SearchHit> hits = new java.util.ArrayList<>();
                 for (InfoItem item : search.getRelatedItems()) {
-                    if (item instanceof StreamInfoItem s && hits.size() < 5) {
-                        hits.add(new SearchHit(s.getName(), s.getUploaderName(), normalizeYouTubeUrl(s.getUrl())));
+                    if (item instanceof StreamInfoItem s && hits.size() < 20) {
+                        hits.add(new SearchHit(s.getName(), s.getUploaderName(),
+                                normalizeYouTubeUrl(s.getUrl()), thumbOf(s), Math.max(0, s.getDuration())));
                     }
                 }
                 if (SEARCH_CACHE.size() > 32) SEARCH_CACHE.clear();
@@ -301,6 +321,27 @@ public final class ExtractorService {
                 throw new RuntimeException("SoundCloud 找不到：" + query);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException(friendly(e), e); }
+        }, EXECUTOR);
+    }
+
+    /** SoundCloud search results as hits (not just the first resolved track). */
+    public static CompletableFuture<java.util.List<SearchHit>> soundCloudSearchHits(String query) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                SearchInfo search = SearchInfo.getInfo(ServiceList.SoundCloud,
+                        ServiceList.SoundCloud.getSearchQHFactory().fromQuery(query));
+                java.util.List<SearchHit> hits = new java.util.ArrayList<>();
+                for (InfoItem item : search.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem s && hits.size() < 20) {
+                        hits.add(new SearchHit(s.getName(), s.getUploaderName(), s.getUrl(),
+                                thumbOf(s), Math.max(0, s.getDuration())));
+                    }
+                }
+                return hits;
+            } catch (Exception e) {
+                throw new RuntimeException(friendly(e), e);
+            }
         }, EXECUTOR);
     }
 
