@@ -23,3 +23,20 @@ object NeteaseApi {
     fun logout() { loggedIn = false; nickname = ""; avatarUrl = ""; userId = 0 }
     fun request(path: String): String = ""
 }
+
+class NeteasePlaylist(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+    val coverUrl: String,
+    val owned: Boolean,
+    val album: Boolean = false,
+)
+
+object CloudDrives {
+    fun id(source: MusicSource): Long = NeteaseApi.CLOUD_ID
+    fun entry(source: MusicSource): NeteasePlaylist? = null
+    fun note(source: MusicSource): String = ""
+    fun isCloudId(id: Long): Boolean = false
+    fun privateTrack(track: NeteaseTrack): Boolean = false
+}
