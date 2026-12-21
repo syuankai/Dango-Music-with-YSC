@@ -158,8 +158,8 @@ class GameAudioOutput private constructor(
         }
     }
 
-    override fun close() = synchronized(lock) {
-        if (closed) return
+    override fun close(): Unit = synchronized(lock) {
+        if (closed) return@synchronized
         closed = true
         running = false
         try {
