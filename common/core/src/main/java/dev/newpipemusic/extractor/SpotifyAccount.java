@@ -38,12 +38,6 @@ public final class SpotifyAccount {
             .connectTimeout(java.time.Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
-    private static final java.util.regex.Pattern PLAYLIST_PATTERN =
-            java.util.regex.Pattern.compile("\"id\":\"([A-Za-z0-9]+)\"[^}]*?\"name\":\"([^\"]+)\"");
-    private static final java.util.regex.Pattern TRACK_PATTERN =
-            java.util.regex.Pattern.compile("\"name\":\"([^\"]+)\",\"artists\":\\[\\{\"name\":\"([^\"]+)\"");
-    private static final java.util.regex.Pattern COVER_PATTERN =
-            java.util.regex.Pattern.compile("\"url\":\"(https://i\\.scdn\\.co/image/[^\"]+)\"");
     private static final java.util.regex.Pattern CODE_PATTERN =
             java.util.regex.Pattern.compile("[?&]code=([^&\\s]+)");
 
@@ -89,6 +83,7 @@ public final class SpotifyAccount {
 
     /** Forget tokens, keep the Client ID. */
     public static synchronized void logout() {
+        myId = "";
         refreshToken = "";
         accessToken = "";
         accessTokenExpiry = 0;
@@ -137,7 +132,10 @@ public final class SpotifyAccount {
                 String refresh = jsonField(json, "refresh_token");
                 if (access.isBlank()) throw new RuntimeException("Spotify 登入失敗（code 可能已過期）");
                 accessToken = access;
+                myId = "";
                 accessTokenExpiry = System.currentTimeMillis() + 3_500_000L;
+                me.sorihiko.dango.DangoLogger.info(
+                        "Spotify login ok, refresh token {}", refresh.isBlank() ? "missing" : "saved");
                 if (!refresh.isBlank()) {
                     refreshToken = refresh;
                     save();
@@ -153,7 +151,10 @@ public final class SpotifyAccount {
             java.nio.file.Files.createDirectories(configFile().getParent());
             Files.writeString(configFile(),
                     "client_id=" + clientId + "\nrefresh_token=" + refreshToken + "\n");
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            me.sorihiko.dango.DangoLogger.warn("Spotify config save failed ({}): {}",
+                    configFile().toAbsolutePath(), e.toString());
+        }
     }
 
     private static String validAccessToken() throws Exception {
@@ -172,23 +173,68 @@ public final class SpotifyAccount {
         return accessToken;
     }
 
-    /** List the user's playlists as title + playlist-id hits. */
+    private static volatile String myId = "";
+
+    /** Current user's Spotify id (cached), "" if unknown. */
+    private static String myId() {
+        if (!myId.isBlank()) return myId;
+        try {
+            String json = getApi("https://api.spotify.com/v1/me");
+            myId = jsonField(json, "id");
+        } catch (Exception e) {
+            me.sorihiko.dango.DangoLogger.warn("Spotify /me failed: {}", e.toString());
+        }
+        return myId;
+    }
+
+    /**
+     * List the user's playlists as title + playlist-id hits.
+     * uploader = "owned" for own playlists, else the owner's name.
+     * (Gson parse: the old regex never matched playlists with a cover
+     * image, because images:[{...}] contains a '}' between id and name.)
+     */
     public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> myPlaylists() {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String json = getApi("https://api.spotify.com/v1/me/playlists?limit=50");
+                if (!isLoggedIn()) throw new RuntimeException("Spotify 尚未登入");
+                String myIdValue = myId();
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
-                var m = PLAYLIST_PATTERN.matcher(json);
-                java.util.Set<String> seen = new java.util.HashSet<>();
-                while (m.find() && hits.size() < 50) {
-                    if (seen.add(m.group(1))) {
+                String url = "https://api.spotify.com/v1/me/playlists?limit=50";
+                while (url != null && hits.size() < 200) {
+                    String json = getApi(url);
+                    var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+                    var items = root.has("items") && root.get("items").isJsonArray()
+                            ? root.getAsJsonArray("items") : null;
+                    if (items == null) break;
+                    for (var el : items) {
+                        if (el == null || el.isJsonNull()) continue;
+                        var pl = el.getAsJsonObject();
+                        if (!pl.has("id") || pl.get("id").isJsonNull()) continue;
+                        String name = pl.has("name") && !pl.get("name").isJsonNull()
+                                ? pl.get("name").getAsString() : "(未命名)";
                         String cover = "";
-                        var img = COVER_PATTERN.matcher(json.substring(m.end()));
-                        if (img.find()) cover = img.group(1);
-                        hits.add(new ExtractorService.SearchHit(m.group(2), "Spotify", m.group(1), cover));
+                        try {
+                            var imgs = pl.getAsJsonArray("images");
+                            if (imgs != null && imgs.size() > 0 && !imgs.get(0).isJsonNull())
+                                cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                        } catch (Exception ignored) {}
+                        String owner = "Spotify";
+                        try {
+                            var ow = pl.getAsJsonObject("owner");
+                            String ownerId = ow.has("id") && !ow.get("id").isJsonNull()
+                                    ? ow.get("id").getAsString() : "";
+                            owner = !myIdValue.isBlank() && myIdValue.equals(ownerId) ? "owned"
+                                    : (ow.has("display_name") && !ow.get("display_name").isJsonNull()
+                                            ? ow.get("display_name").getAsString() : "Spotify");
+                        } catch (Exception ignored) {}
+                        hits.add(new ExtractorService.SearchHit(name, owner,
+                                pl.get("id").getAsString(), cover));
                     }
+                    String next = jsonField(json, "next");
+                    url = next.isBlank() || "null".equals(next) ? null : next;
                 }
-                if (hits.isEmpty()) throw new RuntimeException("Spotify 帳號裡找不到播放清單");
+                me.sorihiko.dango.DangoLogger.info(
+                        "Spotify playlists synced: {} (me={})", hits.size(), myIdValue.isBlank() ? "?" : "ok");
                 return hits;
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException("Spotify 同步失敗：" + e.getMessage(), e); }
@@ -281,7 +327,7 @@ public final class SpotifyAccount {
         b.method(method, jsonBody == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(jsonBody));
         var r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
-        if (r.statusCode() >= 400) throw new RuntimeException("Spotify API " + r.statusCode());
+        if (r.statusCode() >= 400) throw new RuntimeException(apiError(r.statusCode(), r.body()));
         return r.body();
     }
 
@@ -377,9 +423,17 @@ public final class SpotifyAccount {
                 .header("Accept", "application/json").GET().build();
         var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() >= 400) {
-            throw new RuntimeException("Spotify API " + response.statusCode());
+            throw new RuntimeException(apiError(response.statusCode(), response.body()));
         }
         return response.body();
+    }
+
+    /** "Spotify API 403: <message>" — message only, never tokens/URLs with codes. */
+    private static String apiError(int status, String body) {
+        String msg = jsonField(body == null ? "" : body, "message");
+        me.sorihiko.dango.DangoLogger.warn("Spotify API {} {}", status, msg);
+        return "Spotify API " + status + (msg.isBlank() ? "" : "：" + msg)
+                + (status == 403 ? "（App 可能還在 Development Mode，需把帳號加進 User Management）" : "");
     }
 
     private static String postForm(String url, String body) throws Exception {

@@ -432,5 +432,12 @@ request.api.search(q)
         else artistFailedIds.remove(artistKey(source, id))
     }
 
-    private fun publicError(error: Exception) = if (error is SourceAccessException) error.message.orEmpty() else "Source unavailable. Please retry."
+    private fun publicError(error: Exception): String {
+        var e: Throwable = error
+        while (e.cause != null && e.cause !== e &&
+            (e is java.util.concurrent.ExecutionException || e is java.util.concurrent.CompletionException)) e = e.cause!!
+        me.sorihiko.dango.DangoLogger.warn("Library load failed: {}", e.toString())
+        return if (e is SourceAccessException) e.message.orEmpty()
+            else e.message?.takeIf { it.isNotBlank() } ?: "Source unavailable. Please retry."
+    }
 }

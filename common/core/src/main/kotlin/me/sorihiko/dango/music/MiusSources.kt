@@ -126,10 +126,15 @@ object MiusSources {
             get() = if (SpotifyAccount.isLoggedIn()) "" else "Spotify 尚未登入（點左上角登入）"
         override fun playlists(): List<NeteasePlaylist> {
             if (!SpotifyAccount.isLoggedIn()) return emptyList()
-            return SpotifyAccount.myPlaylists().get().map { hit ->
+            val hits = try { SpotifyAccount.myPlaylists().get() } catch (e: Exception) {
+                throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 同步失敗")
+            }
+            me.sorihiko.dango.DangoLogger.info("Spotify playlists for UI: {}", hits.size)
+            return hits.map { hit ->
                 val id = MusicSources.stableId(source, "playlist:" + hit.url())
                 spotifyPlaylists[id] = hit.url()
-                NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), true)
+                // uploader marker from SpotifyAccount: "owned" = own playlist
+                NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), hit.uploader() == "owned")
             }
         }
         override fun playlistTracks(id: Long): List<NeteaseTrack> {
@@ -141,7 +146,10 @@ object MiusSources {
                 return search(q)
             }
             val playlistId = spotifyPlaylists[id] ?: return shelfTracks(id, MusicSource.YOUTUBE)
-            return SpotifyAccount.playlistTracks(playlistId).get().map { hit ->
+            val hits = try { SpotifyAccount.playlistTracks(playlistId).get() } catch (e: Exception) {
+                throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 清單讀取失敗")
+            }
+            return hits.map { hit ->
                 // nativeId is a "title artist" query; resolve() searches YouTube for it.
                 toTrack(hit, source)
             }
@@ -159,7 +167,7 @@ object MiusSources {
             catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: "Spotify 紅心失敗（可能需要重新登入授權）") }
         }
         override val canAddToPlaylist: Boolean get() = SpotifyAccount.isLoggedIn()
-        override fun editablePlaylists(): List<NeteasePlaylist> = playlists()
+        override fun editablePlaylists(): List<NeteasePlaylist> = playlists().filter { it.owned }
         override fun addToPlaylist(playlist: NeteasePlaylist, track: NeteaseTrack): Boolean {
             val pid = spotifyPlaylists[playlist.id] ?: throw SourceAccessException("找不到 Spotify 播放清單")
             try { SpotifyAccount.addToPlaylist(pid, spotifyId(track)).get() }
@@ -169,7 +177,10 @@ object MiusSources {
         override val hasSavedAlbums: Boolean get() = true
         override fun savedAlbums(): List<NeteasePlaylist> {
             if (!SpotifyAccount.isLoggedIn()) return emptyList()
-            return SpotifyAccount.savedAlbums().get().map { hit ->
+            val hits = try { SpotifyAccount.savedAlbums().get() } catch (e: Exception) {
+                throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 收藏專輯讀取失敗")
+            }
+            return hits.map { hit ->
                 val id = MusicSources.stableId(source, "album:" + hit.url())
                 spotifyAlbums[id] = hit.url()
                 NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), false, album = true)
