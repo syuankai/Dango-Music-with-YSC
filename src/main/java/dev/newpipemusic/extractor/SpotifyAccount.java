@@ -36,6 +36,7 @@ public final class SpotifyAccount {
     private static volatile String codeVerifier = "";
     private static final String REDIRECT_URI = "http://127.0.0.1:43821/callback";
     private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
     private static final java.util.regex.Pattern PLAYLIST_PATTERN =
@@ -195,6 +196,7 @@ public final class SpotifyAccount {
 
     private static String getApi(String url) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(java.time.Duration.ofSeconds(15))
                 .header("Authorization", "Bearer " + validAccessToken())
                 .header("Accept", "application/json").GET().build();
         var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
@@ -206,6 +208,7 @@ public final class SpotifyAccount {
 
     private static String postForm(String url, String body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(java.time.Duration.ofSeconds(15))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString()).body();

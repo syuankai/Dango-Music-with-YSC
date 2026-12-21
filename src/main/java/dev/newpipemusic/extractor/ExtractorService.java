@@ -35,13 +35,16 @@ public final class ExtractorService {
                                 java.util.List<String> fallbackUrls) {
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "newpipemusic-extractor");
         t.setDaemon(true);
         return t;
     });
 
     private static volatile boolean initialized;
+    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(10))
+            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
 
     private static final java.util.regex.Pattern YOUTUBE_ID = java.util.regex.Pattern.compile(
             "(?:youtube\\.com/(?:watch\\?[^\\s]*v=|shorts/|live/|embed/|v/)|youtu\\.be/|music\\.youtube\\.com/watch\\?[^\\s]*v=)([A-Za-z0-9_-]{11})");
@@ -273,11 +276,10 @@ public final class ExtractorService {
     }
 
     private static String httpGet(String url) throws Exception {
-        var client = java.net.http.HttpClient.newBuilder()
-                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
         var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                .timeout(java.time.Duration.ofSeconds(15))
                 .header("User-Agent", "Mozilla/5.0").GET().build();
-        return client.send(request,
+        return HTTP.send(request,
                 java.net.http.HttpResponse.BodyHandlers.ofString()).body();
     }
 

@@ -32,7 +32,8 @@ public class MusicScreen extends Screen {
         super(Component.translatable("screen.newpipemusic.title"));
     }
 
-    private int panelX() { return width / 2 - PANEL_W / 2; }
+    private int panelW() { return Math.min(PANEL_W, Math.max(300, width - 16)); }
+    private int panelX() { return width / 2 - panelW() / 2; }
     private int panelY() { return Math.max(4, (height - BASE_H) / 2 - 24); }
 
     @Override
@@ -89,13 +90,19 @@ public class MusicScreen extends Screen {
             }
         });
 
-        addRenderableWidget(Button.builder(Component.literal("📋 管理播放清單"), b ->
+        int innerW = Math.min(420, panelW() - 32);
+        int left = cx - innerW / 2;
+        int third = (innerW - 8) / 3;
+        addRenderableWidget(Button.builder(Component.literal("📋 播放清單"), b ->
                         Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
-                .bounds(cx - 210, top + 276, 208, 20).build());
+                .bounds(left, top + 276, third, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("📜 歷史"), b ->
+                        Minecraft.getInstance().setScreen(new HistoryScreen(this)))
+                .bounds(left + third + 4, top + 276, third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("⚙ 設定"), b -> {
                     settingsMode = true;
                     rebuildWidgets();
-                }).bounds(cx + 2, top + 276, 208, 20).build());
+                }).bounds(left + (third + 4) * 2, top + 276, innerW - (third + 4) * 2, 20).build());
     }
 
     /** Second-level menu: toggles, theme color, glass opacity. */
@@ -263,7 +270,7 @@ public class MusicScreen extends Screen {
         int cx = width / 2, top = panelY();
         int slide = (int) ((1f - eased) * 22);
         int panelH = BASE_H + (resultButtons.isEmpty() ? 0 : 8 + resultButtons.size() * 22);
-        UiStyle.panel(graphics, panelX(), top + slide, PANEL_W, panelH, eased);
+        UiStyle.panel(graphics, panelX(), top + slide, panelW(), panelH, eased);
 
         MusicPlayer player = MusicPlayer.get();
         var pose = graphics.pose();

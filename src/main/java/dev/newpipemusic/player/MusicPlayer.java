@@ -341,6 +341,54 @@ public final class MusicPlayer {
         } catch (java.io.IOException ignored) {}
     }
 
+    // ---- Play history (local, newest first, capped) ----
+    private static final int HISTORY_CAP = 200;
+    private final java.util.List<String[]> history = new java.util.ArrayList<>();
+    private boolean historyLoaded;
+
+    private java.nio.file.Path historyFile() {
+        return net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get()
+                .resolve("newpipemusic-history.txt");
+    }
+
+    private synchronized void loadHistoryOnce() {
+        if (historyLoaded) return;
+        historyLoaded = true;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(historyFile())) {
+                String[] parts = line.split("\t", 3);
+                if (parts.length == 3) history.add(parts);
+            }
+        } catch (java.io.IOException ignored) {}
+    }
+
+    private synchronized void recordHistory(ExtractorService.ResolvedTrack track) {
+        loadHistoryOnce();
+        String title = track.title() == null ? "" : track.title().replace('\t', ' ');
+        history.removeIf(h -> h[2].equals(track.sourceUrl()));
+        history.add(0, new String[]{String.valueOf(System.currentTimeMillis() / 1000),
+                title, track.sourceUrl()});
+        while (history.size() > HISTORY_CAP) history.remove(history.size() - 1);
+        try {
+            java.nio.file.Files.write(historyFile(),
+                    history.stream().map(h -> String.join("\t", h)).toList());
+        } catch (java.io.IOException ignored) {}
+    }
+
+    /** History entries as [epochSeconds, title, sourceUrl], newest first. */
+    public synchronized java.util.List<String[]> playHistory() {
+        loadHistoryOnce();
+        return new java.util.ArrayList<>(history);
+    }
+
+    public synchronized void clearHistory() {
+        loadHistoryOnce();
+        history.clear();
+        try { java.nio.file.Files.deleteIfExists(historyFile()); }
+        catch (java.io.IOException ignored) {}
+        statusMessage = "播放歷史已清空";
+    }
+
     public java.util.List<String> queueTitles() {
         restoreQueueOnce(); return queue.stream().map(Queued::title).toList();
     }
@@ -376,9 +424,10 @@ public final class MusicPlayer {
             @Override
             public void trackLoaded(AudioTrack audioTrack) {
                 reResolved.remove(track.sourceUrl());
+                recordHistory(track);
                 player.playTrack(audioTrack);
                 player.setPaused(false);
-                preloadNext();
+                prefetchNext();
                 state.set(State.PLAYING);
                 statusMessage = "播放中";
                 ensureOutputThread();
@@ -465,23 +514,6 @@ public final class MusicPlayer {
         SourceDataLine current = line;
         if (current != null) {
             try { current.flush(); } catch (Exception ignored) {}
-        }
-    }
-
-    /** Pre-resolve the next queued song so the transition is instant. */
-    private void preloadNext() {
-        Queued next = queue.peekFirst();
-        if (next != null && next.resolved() == null && !next.sourceUrl().isBlank()) {
-            ExtractorService.resolve(next.sourceUrl())
-                    .thenAccept(track -> {
-                        // Replace the head entry with the resolved one if still queued.
-                        Queued head = queue.peekFirst();
-                        if (head != null && head.sourceUrl().equals(next.sourceUrl())) {
-                            queue.pollFirst();
-                            queue.addFirst(new Queued(track.title(), track.sourceUrl(), track));
-                        }
-                    })
-                    .exceptionally(e -> null);
         }
     }
 
