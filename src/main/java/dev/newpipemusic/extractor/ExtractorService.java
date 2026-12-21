@@ -67,7 +67,8 @@ public final class ExtractorService {
         String s = input.trim().toLowerCase(Locale.ROOT);
         return s.startsWith("http://") || s.startsWith("https://")
                 || s.contains("youtube.com/") || s.contains("youtu.be/")
-                || s.contains("soundcloud.com/") || s.contains("bandcamp.com/");
+                || s.contains("soundcloud.com/") || s.contains("on.soundcloud.com/")
+                || s.contains("bandcamp.com/");
     }
 
     /** Resolve a page URL (YouTube/SoundCloud/Bandcamp/PeerTube/MediaCCC) to an audio stream. */
@@ -309,6 +310,13 @@ public final class ExtractorService {
                         || s.getDeliveryMethod() == null)
                 .sorted(Comparator.comparingInt(ExtractorService::score).reversed())
                 .toList();
+        if (ranked.isEmpty()) {
+            // SoundCloud frequently only exposes HLS; Lavaplayer can stream it.
+            ranked = streams.stream()
+                    .filter(s -> s.getUrl() != null && !s.getUrl().isBlank() && s.isUrl())
+                    .sorted(Comparator.comparingInt(ExtractorService::score).reversed())
+                    .toList();
+        }
         if (ranked.isEmpty()) throw new RuntimeException("沒有可用的音訊串流網址");
         AudioStream best = ranked.get(0);
         // Fallbacks: other formats first (a format that fails usually fails
