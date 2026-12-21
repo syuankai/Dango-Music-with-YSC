@@ -22,6 +22,7 @@ subprojects {
     repositories {
         mavenCentral()
         maven("https://libraries.minecraft.net")
+        maven("https://jitpack.io")
     }
 
     // 编译成 Java 8 字节码：1.8.9 跑在 Java 8 上，高版本的 Java 也能直接用。
@@ -44,5 +45,6 @@ subprojects {
         // 游戏本身带了这两个库（1.8.9 起每个版本都有），不打进 jar
         "compileOnly"("com.google.code.gson:gson:2.2.4")
         "compileOnly"("org.apache.logging.log4j:log4j-api:2.0-beta9")
+        "implementation"("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
     }
 }

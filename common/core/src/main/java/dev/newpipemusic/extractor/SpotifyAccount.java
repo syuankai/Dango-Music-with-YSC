@@ -1,6 +1,5 @@
 package dev.newpipemusic.extractor;
 
-import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -51,7 +50,7 @@ public final class SpotifyAccount {
     private SpotifyAccount() {}
 
     public static Path configFile() {
-        return FMLPaths.CONFIGDIR.get().resolve("newpipemusic-spotify.txt");
+        return java.nio.file.Path.of("config", "newpipemusic-spotify.txt");
     }
 
     public static synchronized String reload() {

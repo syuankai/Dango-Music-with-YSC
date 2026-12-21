@@ -1,6 +1,5 @@
 package dev.newpipemusic.extractor;
 
-import dev.newpipemusic.NewPipeMusicMod;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.MediaFormat;
 import org.schabi.newpipe.extractor.NewPipe;
@@ -100,7 +99,7 @@ public final class ExtractorService {
                         ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
                 for (InfoItem item : search.getRelatedItems()) {
                     if (item instanceof StreamInfoItem stream) {
-                        NewPipeMusicMod.LOGGER.info("Search '{}' -> {}", query, stream.getName());
+                        
                         StreamInfo info = StreamInfo.getInfo(stream.getUrl());
                         return pickAudio(info);
                     }
