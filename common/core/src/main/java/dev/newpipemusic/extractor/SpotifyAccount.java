@@ -220,7 +220,7 @@ public final class SpotifyAccount {
                         String cover = "";
                         try {
                             var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
-                            if (!imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                            if (imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
                         } catch (Exception ignored) {}
                         long dur = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
                         String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
@@ -259,7 +259,7 @@ public final class SpotifyAccount {
                     String cover = "";
                     try {
                         var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
-                        if (!imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                        if (imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
                     } catch (Exception ignored) {}
                     // url field = YouTube match query, resolved on play
                     String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
@@ -331,10 +331,10 @@ public final class SpotifyAccount {
                     var al = el.getAsJsonObject().getAsJsonObject("album");
                     String cover = "";
                     var imgs = al.getAsJsonArray("images");
-                    if (imgs != null && !imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                    if (imgs != null && imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
                     String artist = "";
                     var ars = al.getAsJsonArray("artists");
-                    if (ars != null && !ars.isEmpty()) artist = ars.get(0).getAsJsonObject().get("name").getAsString();
+                    if (ars != null && ars.size()>0) artist = ars.get(0).getAsJsonObject().get("name").getAsString();
                     hits.add(new ExtractorService.SearchHit(al.get("name").getAsString(), artist,
                             al.get("id").getAsString(), cover));
                 }
