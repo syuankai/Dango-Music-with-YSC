@@ -362,6 +362,24 @@ public class MusicScreen extends Screen {
         pose.scale(scale, scale, 1f);
         pose.translate(-cx, -height / 2 + slide, 0);
 
+        // Left sidebar: queue preview (reference-inspired layout)
+        if (width >= 700 && !settingsMode) {
+            int sideW = 200;
+            UiStyle.roundedPanel(graphics, 12, 12, sideW, height - 24, 14, eased);
+            graphics.drawString(font, "📋 播放清單", 24, 24, 0xFFFFFFFF, false);
+            var titles = player.queueTitles();
+            int rows = Math.min(titles.size(), (height - 90) / 18);
+            for (int i = 0; i < rows; i++) {
+                String label = (i + 1) + ". " + titles.get(i);
+                if (label.length() > 24) label = label.substring(0, 23) + "…";
+                graphics.drawString(font, label, 24, 44 + i * 18, 0xFFB8C8BE, false);
+            }
+            if (titles.isEmpty()) {
+                graphics.drawString(font, "（清單是空的）", 24, 44, 0xFF7A8A80, false);
+            }
+            graphics.drawString(font, "共 " + titles.size() + " 首", 24, height - 36, 0xFF7A8A80, false);
+        }
+
         // Cover art (16:9) or placeholder
         var cover = ThumbnailTexture.get(player.currentThumbnailUrl());
         int coverX = cx - COVER_W / 2, coverY = top + 12;
