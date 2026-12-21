@@ -77,7 +77,7 @@ Lyrics never appear below your eyes, so they don't sink into the ground	避免�
 Spread	分佈範圍
 How far left or right each line can appear (degrees)	每句歌詞的左右偏移範圍（度）
 Split lines	自動拆句
-Split two lines written as one (NetEase often does this) so they appear separately	將 YouTube 合併在一行的兩句歌詞分開顯示
+Split two lines written as one (YouTube often does this) so they appear separately	將 YouTube 合併在一行的兩句歌詞分開顯示
 Card size	歌曲卡片大小
 Show when paused	暫停時顯示
 Keep the card visible while paused	暫停播放後仍顯示歌曲卡片
@@ -109,7 +109,7 @@ No playlists	暫無播放清單
 Log in to see your playlists	登入後檢視你的播放清單
 Logged in	已登入
 Log out	退出登入
-Log in to NetEase	登入 YouTube
+Log in to YouTube	登入 YouTube
 Not playing	尚未播放
 Your playlists	你的播放清單
 Recommended playlists	推薦播放清單
@@ -150,7 +150,7 @@ Resync	重新同步
 Refresh QR	重新整理QR Code
 Failed to get QR code	獲取QR Code失敗
 Getting QR code…	正在獲取QR Code…
-Scan with the NetEase Cloud Music app	開啟手機 YouTube App 掃描
+Scan with the YouTube app	開啟手機 YouTube App 掃描
 Scanned. Confirm login on your phone	已掃描，請在手機上確認登入
 QR code expired	QR Code已過期
 Something went wrong. Please try again	出錯了，請重試
@@ -184,44 +184,44 @@ Source unavailable. Please retry.	音樂來源暫時不可用，請重試。
 No guest MP3 available. Login, payment or regional restrictions may apply.	未取得遊客可播放的 MP3，可能受登入、付費或地區限制。
 Unable to download this guest MP3. Try another song.	音訊下載失敗，請嘗試其他歌曲。
 Log in	登入
-Scan with the Kugou Music app	使用 SoundCloud App 掃描
+Scan with the SoundCloud Music app	使用 SoundCloud App 掃描
 Login request failed. Refresh the QR code and try again.	登入請求失敗，請重新整理QR Code重試。
 Unable to clear the saved login. Please try again.	未能清除本地登入狀態，請重試。
 No playable MP3. Your login may have expired, or this song is restricted by membership or region.	未取得可播放的 MP3，登入可能過期，或歌曲受會員、地區限制。
 Playback request failed. Check your connection or log in again.	播放請求失敗，請檢查網路或重新登入。
-Kugou requires additional security verification. Please try again later.	SoundCloud 要求額外安全驗證，請稍後重試。
-Scan with the QQ Music app	使用 Spotify App 掃描
+SoundCloud requires additional security verification. Please try again later.	SoundCloud 要求額外安全驗證，請稍後重試。
+Scan with the Spotify app	使用 Spotify App 掃描
 Login was cancelled on your phone. Refresh to retry.	你已在手機上取消登入，請重新整理重試。
-QQ Music rejected the login. Please check your account and try again.	Spotify 未接受登入，請檢查帳號狀態後重試。
-QQ Music device limit reached. Remove an unused device in the app and retry.	Spotify 登入裝置已達上限，請在 App 中移除閒置裝置後重試。
+Spotify rejected the login. Please check your account and try again.	Spotify 未接受登入，請檢查帳號狀態後重試。
+Spotify device limit reached. Remove an unused device in the app and retry.	Spotify 登入裝置已達上限，請在 App 中移除閒置裝置後重試。
 Too many login attempts. Please try again later.	登入嘗試過於頻繁，請稍後重試。
 Login expired. Refresh the QR code.	登入已過期，請重新整理QR Code。
 Login failed	登入失敗
 Phone confirmed. Verifying desktop login...	手機已確認，正在校驗遊戲端登入狀態…
 Phone confirmed. The desktop login could not be verified. Please retry.	手機已確認，但遊戲端登入狀態校驗未透過，請重試。
 The phone confirmation did not include login credentials. Please retry.	手機授權結果缺少有效登入憑據，請重試。
-QQ Music request failed. Please retry or log in again.	Spotify 請求失敗，請重試或重新登入。
-QQ Music returned an incomplete response. Please retry.	Spotify 返回的資料不完整，請重試。
-QQ Music profile is unavailable. Please retry or log in again.	暫時無法讀取 Spotify 資料，請重試或重新登入。
-Your playlists loaded, but QQ Music favorites could not be read. Please retry or log in again.	已載入自建播放清單，但收藏播放清單讀取失敗，請重試或重新登入。
-QQ Music returned too many playlists. Please retry.	Spotify 播放清單返回異常，請重試。
-QQ Music returned too many songs. Please retry.	Spotify 歌曲返回異常，請重試。
-QQ Music repeated a playlist page. Please retry.	Spotify 重複返回同一頁歌曲，請重試。
+Spotify request failed. Please retry or log in again.	Spotify 請求失敗，請重試或重新登入。
+Spotify returned an incomplete response. Please retry.	Spotify 返回的資料不完整，請重試。
+Spotify profile is unavailable. Please retry or log in again.	暫時無法讀取 Spotify 資料，請重試或重新登入。
+Your playlists loaded, but Spotify favorites could not be read. Please retry or log in again.	已載入自建播放清單，但收藏播放清單讀取失敗，請重試或重新登入。
+Spotify returned too many playlists. Please retry.	Spotify 播放清單返回異常，請重試。
+Spotify returned too many songs. Please retry.	Spotify 歌曲返回異常，請重試。
+Spotify repeated a playlist page. Please retry.	Spotify 重複返回同一頁歌曲，請重試。
 Please reopen the playlist and try again.	請重新開啟播放清單後重試。
-Log in to QQ Music to read your playlists.	請登入 Spotify 以讀取你的播放清單。
+Log in to Spotify to read your playlists.	請登入 Spotify 以讀取你的播放清單。
 This source is unavailable in this room. Create a new room with the updated mod.	此房間不支援該來源，請使用新版模組重新建立房間。
 This room requires a newer DangoMusic version.	此房間需要更新版本的 DangoMusic。
 Everyone streams from their own music account. VIP and region permissions apply to each member.	每個人使用自己的音樂帳號播放，會員和地區許可權分別生效。
-QQ Music playback request failed. Please retry.	Spotify 播放請求失敗，請重試。
-QQ Music login is no longer valid. Please log in again.	Spotify 登入已失效，請重新登入。
-QQ Music did not return a playable MP3 for this song. Try another version.	Spotify 未返回這首歌的可播放 MP3，請嘗試其他版本。
-Kugou library request failed. Please retry or log in again.	SoundCloud 播放清單請求失敗，請重試或重新登入。
-Kugou login is no longer valid. Please log in again.	SoundCloud 登入已失效，請重新登入。
-Kugou returned incomplete library data. Please retry.	SoundCloud 返回的播放清單資料不完整，請重試。
-Kugou recommendations are unavailable. Please retry.	暫時無法讀取 SoundCloud 新歌首發，請重試。
-Kugou repeated a library page. Please retry.	SoundCloud 重複返回同一頁內容，請重試。
-Kugou returned too many library pages. Please retry.	SoundCloud 返回的播放清單頁數異常，請重試。
-Log in to Kugou to read your playlists.	請登入 SoundCloud 以讀取你的播放清單。
+Spotify playback request failed. Please retry.	Spotify 播放請求失敗，請重試。
+Spotify login is no longer valid. Please log in again.	Spotify 登入已失效，請重新登入。
+Spotify did not return a playable MP3 for this song. Try another version.	Spotify 未返回這首歌的可播放 MP3，請嘗試其他版本。
+SoundCloud library request failed. Please retry or log in again.	SoundCloud 播放清單請求失敗，請重試或重新登入。
+SoundCloud login is no longer valid. Please log in again.	SoundCloud 登入已失效，請重新登入。
+SoundCloud returned incomplete library data. Please retry.	SoundCloud 返回的播放清單資料不完整，請重試。
+SoundCloud recommendations are unavailable. Please retry.	暫時無法讀取 SoundCloud 新歌首發，請重試。
+SoundCloud repeated a library page. Please retry.	SoundCloud 重複返回同一頁內容，請重試。
+SoundCloud returned too many library pages. Please retry.	SoundCloud 返回的播放清單頁數異常，請重試。
+Log in to SoundCloud to read your playlists.	請登入 SoundCloud 以讀取你的播放清單。
 CONNECTION	連線方式
 System proxy	跟隨系統
 Direct	直連
@@ -309,16 +309,16 @@ Custom glow color	自定義發光顏色
 Off: the glow takes the lyric's own color. On: tint it with the color below	關閉時光暈跟隨字色，開啟後用下面的顏色給光暈染色
 Glow color	發光顏色
 Glow tint, multiplied onto the lyric color (works best with white or light lyrics)	光暈的顏色，會疊在字色上（白色或淺色歌詞效果最好）
-Kugou rejected the login (error %s). Refresh the QR code and try again.	SoundCloud 拒絕了這次登入（錯誤 %s），請重新整理QR Code重試。
+SoundCloud rejected the login (error %s). Refresh the QR code and try again.	SoundCloud 拒絕了這次登入（錯誤 %s），請重新整理QR Code重試。
 Environment audio	環境音效
 Sound around you	音樂跟著環境變
 Echo follows the room you are in (size and materials), muffled underwater	回聲跟著你所在的空間變（大小、牆的材質），水下變悶
 Rain	下雨壓低
 A little quieter in rain and thunder	下雨、打雷時音量稍微降低
 How strong the environment effects are	環境音效的強弱
-Scan with Kugou Lite	使用 SoundCloud App 掃描
+Scan with SoundCloud	使用 SoundCloud App 掃描
 Free VIP claimed for you every day	每天自動領免費會員
-Kugou asks for a security check. Open the Kugou app, play a song there, then try again.	SoundCloud 要求做一次安全驗證。請開啟 SoundCloud App 放一首歌，然後再試一次。
+SoundCloud asks for a security check. Open the SoundCloud app, play a song there, then try again.	SoundCloud 要求做一次安全驗證。請開啟 SoundCloud App 放一首歌，然後再試一次。
 Lite	概念版
 Preview only: membership is needed for the full song	僅試聽片段：需要會員才能聽完整首
 The original was unavailable, playing another version	原版放不了，已換成其他版本
@@ -366,32 +366,32 @@ Someone in the room cannot play this song. Check the room member list; account a
 Ogg Opus audio is not supported yet.	暫不支援 Ogg Opus 音訊。
 Unrecognized Ogg audio encoding.	無法識別 Ogg 音訊的編碼。
 Cloud drive	雲端硬碟
-NetEase login has expired. Please log in again.	YouTube 登入已失效，請重新登入。
-NetEase rejected the playback request. Please retry later.	YouTube 拒絕了播放請求，請稍後重試。
-No playable cloud audio was returned. Check this upload in the official NetEase client.	未取得可播放的雲端硬碟音訊，請在 YouTube 官方客戶端檢查這首上傳歌曲。
-Log in to NetEase to read your cloud drive.	請登入 YouTube 以讀取雲端硬碟。
-Unable to load the NetEase cloud drive. Please retry or log in again.	無法載入 YouTube 雲端硬碟，請重試或重新登入。
-The NetEase cloud drive repeated a page. Please retry.	YouTube 雲端硬碟返回了重複分頁，請重試。
-The NetEase cloud drive returned too many pages.	YouTube 雲端硬碟返回的分頁過多。
-NetEase returned an audio format that this player does not support yet.	YouTube 返回了播放器尚不支援的音訊格式。
+YouTube login has expired. Please log in again.	YouTube 登入已失效，請重新登入。
+YouTube rejected the playback request. Please retry later.	YouTube 拒絕了播放請求，請稍後重試。
+No playable cloud audio was returned. Check this upload in the official YouTube client.	未取得可播放的雲端硬碟音訊，請在 YouTube 官方客戶端檢查這首上傳歌曲。
+Log in to YouTube to read your cloud drive.	請登入 YouTube 以讀取雲端硬碟。
+Unable to load the YouTube cloud drive. Please retry or log in again.	無法載入 YouTube 雲端硬碟，請重試或重新登入。
+The YouTube cloud drive repeated a page. Please retry.	YouTube 雲端硬碟返回了重複分頁，請重試。
+The YouTube cloud drive returned too many pages.	YouTube 雲端硬碟返回的分頁過多。
+YouTube returned an audio format that this player does not support yet.	YouTube 返回了播放器尚不支援的音訊格式。
 
 
-Only uploads matched to QQ Music's catalog are shown. Original unmatched files are not supported.	僅顯示已匹配 Spotify 曲庫的雲端硬碟歌曲，暫不支援未匹配的原始檔案。
+Only uploads matched to Spotify's catalog are shown. Original unmatched files are not supported.	僅顯示已匹配 Spotify 曲庫的雲端硬碟歌曲，暫不支援未匹配的原始檔案。
 Cloud uploads support MP3, Ogg Vorbis and FLAC. Private cloud tracks cannot be shared in Listen Together.	雲端硬碟支援 MP3、Ogg Vorbis、FLAC；私人云盤歌曲暫不支援一起聽。
-Log in to QQ Music to read your cloud drive.	請登入 Spotify 以讀取雲端硬碟。
-QQ Music returned incomplete cloud data. Please retry.	Spotify 返回的雲端硬碟資料不完整，請重試。
-QQ Music repeated a cloud page. Please retry.	Spotify 雲端硬碟返回了重複分頁，請重試。
-QQ Music returned too many cloud pages. Please retry.	Spotify 雲端硬碟分頁過多，請重試。
-Log in to Kugou to read your cloud drive.	請登入 SoundCloud 以讀取雲端硬碟。
-Log in to Kugou to play your cloud uploads.	請登入 SoundCloud 以播放雲端硬碟歌曲。
-Kugou cloud request failed. Please retry or log in again.	SoundCloud 雲端硬碟請求失敗，請重試或重新登入。
-Kugou returned incomplete cloud data. Please retry.	SoundCloud 返回的雲端硬碟資料不完整，請重試。
-Kugou repeated a cloud page. Please retry.	SoundCloud 雲端硬碟返回了重複分頁，請重試。
-Kugou returned too many cloud pages. Please retry.	SoundCloud 雲端硬碟分頁過多，請重試。
+Log in to Spotify to read your cloud drive.	請登入 Spotify 以讀取雲端硬碟。
+Spotify returned incomplete cloud data. Please retry.	Spotify 返回的雲端硬碟資料不完整，請重試。
+Spotify repeated a cloud page. Please retry.	Spotify 雲端硬碟返回了重複分頁，請重試。
+Spotify returned too many cloud pages. Please retry.	Spotify 雲端硬碟分頁過多，請重試。
+Log in to SoundCloud to read your cloud drive.	請登入 SoundCloud 以讀取雲端硬碟。
+Log in to SoundCloud to play your cloud uploads.	請登入 SoundCloud 以播放雲端硬碟歌曲。
+SoundCloud cloud request failed. Please retry or log in again.	SoundCloud 雲端硬碟請求失敗，請重試或重新登入。
+SoundCloud returned incomplete cloud data. Please retry.	SoundCloud 返回的雲端硬碟資料不完整，請重試。
+SoundCloud repeated a cloud page. Please retry.	SoundCloud 雲端硬碟返回了重複分頁，請重試。
+SoundCloud returned too many cloud pages. Please retry.	SoundCloud 雲端硬碟分頁過多，請重試。
 This cloud audio format is not supported. Only MP3, Ogg Vorbis and FLAC are supported.	暫不支援這首雲端硬碟歌曲的音訊格式，目前僅支援 MP3、Ogg Vorbis 和 FLAC。
-No playable cloud audio was returned. Check this upload in the official Kugou client.	未取得可播放的雲端硬碟音訊，請在 SoundCloud 官方客戶端檢查這首上傳歌曲。
-Private Kugou cloud tracks cannot be shared in Listen Together. Leave the room to play them.	SoundCloud 私人云盤歌曲暫不支援一起聽，請退出房間後播放。
-Switch away from the private Kugou cloud track before creating a room.	請先切換到非 SoundCloud 私人云盤歌曲，再建立房間。
+No playable cloud audio was returned. Check this upload in the official SoundCloud client.	未取得可播放的雲端硬碟音訊，請在 SoundCloud 官方客戶端檢查這首上傳歌曲。
+Private SoundCloud cloud tracks cannot be shared in Listen Together. Leave the room to play them.	SoundCloud 私人云盤歌曲暫不支援一起聽，請退出房間後播放。
+Switch away from the private SoundCloud cloud track before creating a room.	請先切換到非 SoundCloud 私人云盤歌曲，再建立房間。
 No cloud songs to display	沒有可顯示的雲端硬碟歌曲
 Audio output	音訊輸出
 Where the music plays through	音樂從哪裡放出來
@@ -459,18 +459,18 @@ Link copied	已複製連結
 Added to %s	已新增到 %s
 Already in %s	已經在 %s 裡了
 This source cannot add songs to playlists.	這個來源不能往播放清單里加歌。
-Log in to NetEase Cloud Music first.	請先登入 YouTube。
-NetEase Cloud Music did not respond. Please retry.	YouTube 沒有響應，請重試。
-NetEase Cloud Music returned an incomplete response. Please retry.	YouTube 返回的資料不完整，請重試。
-NetEase Cloud Music could not add the song. Please retry.	YouTube 沒能加上這首歌，請重試。
-Log in to QQ Music first.	請先登入 Spotify。
+Log in to YouTube first.	請先登入 YouTube。
+YouTube did not respond. Please retry.	YouTube 沒有響應，請重試。
+YouTube returned an incomplete response. Please retry.	YouTube 返回的資料不完整，請重試。
+YouTube could not add the song. Please retry.	YouTube 沒能加上這首歌，請重試。
+Log in to Spotify first.	請先登入 Spotify。
 Please reopen the playlist list and try again.	請重新開啟播放清單列表再試。
-QQ Music could not find this song. Please retry.	Spotify 找不到這首歌，請重試。
-This song is not from QQ Music.	這首歌不是 Spotify 的。
-Log in to Kugou first.	請先登入 SoundCloud。
-This song is not from Kugou.	這首歌不是 SoundCloud 的。
+Spotify could not find this song. Please retry.	Spotify 找不到這首歌，請重試。
+This song is not from Spotify.	這首歌不是 Spotify 的。
+Log in to SoundCloud first.	請先登入 SoundCloud。
+This song is not from SoundCloud.	這首歌不是 SoundCloud 的。
 This source has no liked songs.	這個來源沒有喜歡。
-Kugou liked songs are unavailable. Please retry.	讀不到 SoundCloud 的“我喜歡”，請重試。
+SoundCloud liked songs are unavailable. Please retry.	讀不到 SoundCloud 的“我喜歡”，請重試。
 Default audio quality	預設音質
 Quality every song starts with; you can change it for the current song on the player bar	每首歌預設用的音質；正在放的這首可以在播放欄上臨時換
 Standard quality	標準
@@ -519,5 +519,29 @@ No saved albums	還沒有收藏的專輯
 Saved albums aren't available for this source	這個來源暫不支援收藏的專輯
 Could not read your saved albums. Please retry.	沒能讀到收藏的專輯，請重試。
 Filter albums...	篩選專輯…
-QQ Music daily picks are unavailable. Please retry.	暫時讀不到 Spotify 的每日推薦，請重試。
-Kugou playlist is unavailable. Please retry.	讀不到這個 SoundCloud 播放清單，請重試。
+Spotify daily picks are unavailable. Please retry.	暫時讀不到 Spotify 的每日推薦，請重試。
+SoundCloud playlist is unavailable. Please retry.	讀不到這個 SoundCloud 播放清單，請重試。
+Everyone streams the same song from YouTube / Spotify / SoundCloud.	大家都從 YouTube / Spotify / SoundCloud 串流同一首歌。
+Log in to Spotify to see your playlists	登入 Spotify 以查看你的播放清單
+Playlists are on Spotify; use Recommend / Charts here	播放清單在 Spotify；這裡請用推薦 / 排行榜
+miusplayer update: 	miusplayer 更新：
+Volume and sound effects	音量與音效
+Play %s	播放 %s
+Log in to Spotify	登入 Spotify
+Spotify is already logged in	Spotify 已登入
+Client ID saved. Open the authorization page, then paste the redirect URL back.	已設定 Client ID，開啟授權頁後貼回跳轉網址
+Paste your Spotify Client ID first	先貼上你的 Spotify Client ID
+Please enter a Client ID first	請先輸入 Client ID
+Authorization page opened. After approving, paste the redirect URL below.	已開啟授權頁，同意後把跳轉網址貼到下面
+Authorization URL copied to the clipboard. Paste it into your browser.	授權網址已複製到剪貼簿，貼到瀏覽器開啟
+Please paste the full redirect URL (or the code)	請貼上跳轉後的完整網址（或 code）
+Logging in…	登入中…
+Spotify login failed	Spotify 登入失敗
+Spotify login succeeded	Spotify 登入成功
+Playlists sync from Spotify; songs are matched to YouTube for playback.	播放清單同步用，歌曲會配對到 YouTube 播放。
+Client ID (create an app at developer.spotify.com)	Client ID（在 developer.spotify.com 建立 App 取得）
+Paste Client ID	貼上 Client ID
+1. Open the Spotify authorization page	1. 開啟 Spotify 授權頁
+2. After approving, paste the redirect URL back (127.0.0.1:43821/callback?code=…)	2. 同意後把跳轉網址貼回來（127.0.0.1:43821/callback?code=…）
+Paste the full URL or code	貼上完整網址或 code
+3. Log in	3. 登入

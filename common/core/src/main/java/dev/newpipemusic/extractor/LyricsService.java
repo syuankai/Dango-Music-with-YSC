@@ -23,7 +23,6 @@ import java.util.regex.Pattern;
 public final class LyricsService {
     public record Line(long atMs, String text) {}
 
-    private static final Pattern LRC = Pattern.compile("\\[(\\d+):(\\d+)(?:\\.(\\d+))?](.*)");
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -139,18 +138,36 @@ public final class LyricsService {
     }
 
     private static String extractAt(String json, int keyStart) {
-        String key = "\"syncedLyrics\":\"";
+        return readJsonString(json, keyStart + "\"syncedLyrics\":\"".length());
+    }
+
+    /** Read a JSON string body starting just after its opening quote. */
+    private static String readJsonString(String json, int from) {
         StringBuilder out = new StringBuilder();
-        for (int i = keyStart + key.length(); i < json.length(); i++) {
+        for (int i = from; i < json.length(); i++) {
             char c = json.charAt(i);
             if (c == '\\' && i + 1 < json.length()) {
                 char next = json.charAt(++i);
-                out.append(switch (next) {
-                    case 'n' -> '\n';
-                    case 't' -> '\t';
-                    case 'r' -> '\r';
-                    default -> next;
-                });
+                switch (next) {
+                    case 'n' -> out.append('\n');
+                    case 't' -> out.append('\t');
+                    case 'r' -> out.append('\r');
+                    case 'b' -> out.append('\b');
+                    case 'f' -> out.append('\f');
+                    case 'u' -> {
+                        // LRCLIB may unicode-escape non-ASCII; without this
+                        // the lyrics literally show the escape sequence.
+                        if (i + 4 < json.length()) {
+                            try {
+                                out.append((char) Integer.parseInt(json.substring(i + 1, i + 5), 16));
+                                i += 4;
+                            } catch (NumberFormatException e) {
+                                out.append('u');
+                            }
+                        } else out.append('u');
+                    }
+                    default -> out.append(next);
+                }
             } else if (c == '"') break;
             else out.append(c);
         }
@@ -173,44 +190,43 @@ public final class LyricsService {
         String key = "\"" + field + "\":\"";
         int start = json.indexOf(key);
         if (start < 0) return "";
-        StringBuilder out = new StringBuilder();
-        for (int i = start + key.length(); i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (c == '\\' && i + 1 < json.length()) {
-                char next = json.charAt(++i);
-                out.append(switch (next) {
-                    case 'n' -> '\n';
-                    case 't' -> '\t';
-                    case 'r' -> '\r';
-                    default -> next;
-                });
-            } else if (c == '"') {
-                break;
-            } else {
-                out.append(c);
-            }
-        }
-        return out.toString();
+        return readJsonString(json, start + key.length());
     }
 
     private static final Pattern OFFSET = Pattern.compile("\\[offset:([+-]?\\d+)]");
 
+    private static final Pattern LRC_TAG = Pattern.compile("\\[(\\d+):(\\d+)(?:\\.(\\d+))?]");
+
     static List<Line> parse(String lrc) {
+        if (lrc == null) return List.of();
         // LRC [offset:+500] means show lyrics 500ms sooner.
         long offsetMs = 0;
         Matcher om = OFFSET.matcher(lrc);
-        if (om.find()) offsetMs = Long.parseLong(om.group(1));
+        if (om.find()) {
+            try { offsetMs = Long.parseLong(om.group(1)); } catch (NumberFormatException ignored) {}
+        }
         List<Line> lines = new ArrayList<>();
         for (String raw : lrc.split("\n")) {
-            Matcher m = LRC.matcher(raw.trim());
-            if (m.matches()) {
-                long ms = Long.parseLong(m.group(1)) * 60_000
-                        + Long.parseLong(m.group(2)) * 1000
-                        + (m.group(3) == null ? 0
-                                : Long.parseLong((m.group(3) + "00").substring(0, 3)));
-                String text = m.group(4).trim();
-                if (!text.isEmpty()) lines.add(new Line(Math.max(0, ms - offsetMs), text));
+            String line = raw.trim();
+            // A line may carry several timestamps (repeated chorus):
+            // [00:10.00][01:20.00]text -> one Line per timestamp.
+            Matcher m = LRC_TAG.matcher(line);
+            List<Long> stamps = new ArrayList<>();
+            int pos = 0;
+            while (m.find(pos) && m.start() == pos) {
+                try {
+                    stamps.add(Long.parseLong(m.group(1)) * 60_000
+                            + Long.parseLong(m.group(2)) * 1000
+                            + (m.group(3) == null ? 0
+                                    : Long.parseLong((m.group(3) + "00").substring(0, 3))));
+                } catch (NumberFormatException ignored) {
+                    // Absurd timestamp digits: skip this tag, keep the rest.
+                }
+                pos = m.end();
             }
+            String text = line.substring(pos).trim();
+            if (text.isEmpty()) continue;
+            for (long ms : stamps) lines.add(new Line(Math.max(0, ms - offsetMs), text));
         }
         lines.sort(java.util.Comparator.comparingLong(Line::atMs));
         return lines;

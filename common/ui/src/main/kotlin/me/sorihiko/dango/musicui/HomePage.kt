@@ -430,7 +430,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
         y += coverS + 30f
 
         // 开始听：有"我喜欢的音乐"就直接放它，没有就去推荐页
-        val label = I18n.text(if (liked != null) "Play liked songs" else "Browse recommendations")
+        val label = if (liked != null) I18n.format("Play %s", liked.name) else I18n.text("Browse recommendations")
         val pw = ui.width(label, 15f, Theme.FONT_SEMIBOLD) + 54f + 28f
         val pb = LayoutBounds(cx - pw / 2f, y, pw, 54f)
         val h = hot("idle:start", pb)

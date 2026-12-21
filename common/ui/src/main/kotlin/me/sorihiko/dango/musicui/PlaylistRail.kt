@@ -130,7 +130,6 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         val source = MusicSources.selected
         val cloudId = CloudDrives.id(source)
         val all = Library.playlists.filterNot { it.id == cloudId }
-        val liked = all.firstOrNull { it.owned }   // 第一个自己的歌单就是"我喜欢的音乐"
         val key = norm(filterText)
         fun match(p: NeteasePlaylist) = key.isEmpty() || norm(p.name).contains(key)
         if (tab == 2) Library.loadAlbums()
@@ -203,7 +202,7 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         if (cloud != null) row(cloud, false, "☁")
         for (p in list) {
             if (y > area.bottom) break
-            row(p, tab == 0 && p === liked, if (tab == 2) "◎" else "≡")
+            row(p, false, if (tab == 2) "◎" else "≡")
         }
         ui.endClip()
 

@@ -160,7 +160,7 @@ class LyricsModule : Module() {
     @ModuleValue("Spread", "How far left or right each line can appear (degrees)")
     private val spread = FloatValue(0f, 60f, 30f, 0)
 
-    @ModuleValue("Split lines", "Split two lines written as one (NetEase often does this) so they appear separately")
+    @ModuleValue("Split lines", "Split two lines written as one (YouTube often does this) so they appear separately")
     private val splitLines = BooleanValue(true)
 
     @ModuleValue("Translation", "Show the translation under each lyric line when the song has one")

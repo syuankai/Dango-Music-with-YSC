@@ -30,7 +30,7 @@ object UpdateChecker {
     /** 有更新时给界面用：新版本号、适合当前游戏版本的 jar 的下载地址（找不到就是发布页） */
     class Info(val version: String, val download: String)
 
-    const val GITHUB_LATEST = "https://example.com/miusplayer-updates.json" // placeholder: update check disabled
+    const val GITHUB_LATEST = "https://api.github.com/repos/syuankai/miusplayer/releases/latest"
     private const val CACHE_MS = 12 * 60 * 60_000L
     /** 进游戏后等多久再查（客户端 tick，20 个一秒），别和启动时的加载抢网络 */
     private const val START_DELAY_TICKS = 200
@@ -67,8 +67,6 @@ object UpdateChecker {
 
     /** 每个客户端 tick 调一次；设置开着时，启动约 10 秒后在后台查一次 */
     fun tick(enabled: Boolean) {
-        // Disabled: placeholder URL only, never contacts DangoMusic servers.
-        return
         if (!enabled || started.get()) return
         if (++ticks < START_DELAY_TICKS) return
         if (!started.compareAndSet(false, true)) return

@@ -69,7 +69,21 @@ public final class SpotifyAccount {
 
     /** Save the user's own Spotify app Client ID (from the login dialog). */
     public static synchronized void setClientId(String id) {
-        clientId = id == null ? "" : id.trim();
+        String next = id == null ? "" : id.trim();
+        if (!next.equals(clientId)) {
+            // Refresh tokens are bound to the app that issued them; keeping
+            // the old one made isLoggedIn() lie and every refresh fail.
+            // (LoginDialog re-saves the same id before authorize/exchange:
+            // that path keeps the token.)
+            refreshToken = "";
+            accessToken = "";
+            accessTokenExpiry = 0;
+            myId = "";
+            profileName = "";
+            profileAvatar = "";
+            profileTried = false;
+        }
+        clientId = next;
         try {
             java.nio.file.Files.createDirectories(configFile().getParent());
         } catch (Exception ignored) {}
@@ -123,23 +137,36 @@ public final class SpotifyAccount {
     public static CompletableFuture<String> exchangeCode(String code) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                if (code == null || code.isBlank()) throw new RuntimeException("Spotify 登入失敗：沒有授權碼");
+                if (clientId.isBlank()) reload();
+                if (clientId.isBlank() || codeVerifier.isBlank()) {
+                    throw new RuntimeException("Spotify 登入失敗：請先開啟授權頁再貼回跳轉網址");
+                }
                 String extracted = code.trim();
                 var codeMatcher = CODE_PATTERN.matcher(extracted);
-                if (codeMatcher.find()) extracted = codeMatcher.group(1);
+                if (codeMatcher.find()) {
+                    extracted = java.net.URLDecoder.decode(codeMatcher.group(1), StandardCharsets.UTF_8);
+                }
+                String verifier = codeVerifier;
+                codeVerifier = ""; // PKCE verifier is single-use
                 String body = "grant_type=authorization_code&code=" + enc(extracted)
                         + "&redirect_uri=" + enc(REDIRECT_URI)
                         + "&client_id=" + enc(clientId)
-                        + "&code_verifier=" + enc(codeVerifier);
+                        + "&code_verifier=" + enc(verifier);
                 String json = postForm("https://accounts.spotify.com/api/token", body);
                 String access = jsonField(json, "access_token");
                 String refresh = jsonField(json, "refresh_token");
-                if (access.isBlank()) throw new RuntimeException("Spotify 登入失敗（code 可能已過期）");
+                if (access.isBlank()) {
+                    String detail = jsonField(json, "error_description");
+                    throw new RuntimeException("Spotify 登入失敗（code 可能已過期）"
+                            + (detail.isBlank() ? "" : "：" + detail));
+                }
                 accessToken = access;
                 myId = "";
                 profileName = "";
                 profileAvatar = "";
                 profileTried = false;
-                accessTokenExpiry = System.currentTimeMillis() + 3_500_000L;
+                accessTokenExpiry = System.currentTimeMillis() + expiresInMs(json);
                 me.sorihiko.dango.DangoLogger.info(
                         "Spotify login ok, refresh token {}", refresh.isBlank() ? "missing" : "saved");
                 if (!refresh.isBlank()) {
@@ -163,20 +190,45 @@ public final class SpotifyAccount {
         }
     }
 
-    private static String validAccessToken() throws Exception {
+    // Synchronized: profile/playlists/search refresh concurrently, and
+    // unsynchronized refreshes raced on refreshToken rotation + save(),
+    // occasionally persisting a superseded refresh token.
+    private static synchronized String validAccessToken() throws Exception {
         if (!accessToken.isBlank() && System.currentTimeMillis() < accessTokenExpiry) {
             return accessToken;
         }
+        if (clientId.isBlank()) reload();
         if (refreshToken.isBlank()) throw new RuntimeException("Spotify 尚未登入");
         String body = "grant_type=refresh_token&refresh_token=" + enc(refreshToken)
                 + "&client_id=" + enc(clientId);
         String json = postForm("https://accounts.spotify.com/api/token", body);
-        accessToken = jsonField(json, "access_token");
+        String access = jsonField(json, "access_token");
+        if (access.isBlank()) {
+            String detail = jsonField(json, "error_description");
+            throw new RuntimeException("Spotify token 更新失敗，請重新登入"
+                    + (detail.isBlank() ? "" : "：" + detail));
+        }
+        accessToken = access;
         String refresh = jsonField(json, "refresh_token");
         if (!refresh.isBlank()) { refreshToken = refresh; save(); }
-        accessTokenExpiry = System.currentTimeMillis() + 3_500_000L;
-        if (accessToken.isBlank()) throw new RuntimeException("Spotify token 更新失敗，請重新登入");
+        accessTokenExpiry = System.currentTimeMillis() + expiresInMs(json);
         return accessToken;
+    }
+
+    /** expires_in (seconds) minus a safety margin; default ~1 h. */
+    private static long expiresInMs(String json) {
+        var m = java.util.regex.Pattern.compile("\"expires_in\":(\\d+)").matcher(json);
+        if (m.find()) {
+            try {
+                long sec = Long.parseLong(m.group(1));
+                if (sec > 120) return (sec - 60) * 1000L;
+            } catch (NumberFormatException ignored) {}
+        }
+        return 3_500_000L;
+    }
+
+    private static boolean validId(String id) {
+        return id != null && id.matches("[A-Za-z0-9]+");
     }
 
     private static volatile String myId = "";
@@ -191,9 +243,11 @@ public final class SpotifyAccount {
     public static void ensureProfile() {
         if (profileTried || !isLoggedIn()) return;
         profileTried = true;
+        final String tokenAtStart = refreshToken;
         CompletableFuture.runAsync(() -> {
             try {
                 String json = getApi("https://api.spotify.com/v1/me");
+                if (!tokenAtStart.equals(refreshToken)) return;
                 var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
                 if (root.has("id") && !root.get("id").isJsonNull()) myId = root.get("id").getAsString();
                 if (root.has("display_name") && !root.get("display_name").isJsonNull())
@@ -205,6 +259,7 @@ public final class SpotifyAccount {
                     var img = imgs.get(imgs.size() - 1).getAsJsonObject();
                     if (img.has("url")) profileAvatar = img.get("url").getAsString();
                 }
+                if (!tokenAtStart.equals(refreshToken)) return; // logged out / switched meanwhile
                 me.sorihiko.dango.DangoLogger.info("Spotify profile: name={}, avatar={}",
                         profileName, profileAvatar.isBlank() ? "none" : "ok");
             } catch (Exception e) {
@@ -284,30 +339,32 @@ public final class SpotifyAccount {
     public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> playlistTracks(String playlistId) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                if (!validId(playlistId)) throw new RuntimeException("Spotify 播放清單 ID 不正確");
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 String url = "https://api.spotify.com/v1/playlists/" + playlistId
                         + "/tracks?limit=100&fields=items(track(id,name,duration_ms,artists(name),album(images))),next";
                 while (url != null && hits.size() < 200) {
                     String json = getApi(url);
                     var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
-                    for (var el : root.getAsJsonArray("items")) {
+                    var items = root.has("items") && root.get("items").isJsonArray()
+                            ? root.getAsJsonArray("items") : null;
+                    if (items == null) break;
+                    for (var el : items) {
                         if (hits.size() >= 200) break;
+                        if (el == null || !el.isJsonObject()) continue;
                         var trEl = el.getAsJsonObject().get("track");
-                        if (trEl == null || trEl.isJsonNull()) continue;
+                        if (trEl == null || trEl.isJsonNull() || !trEl.isJsonObject()) continue;
                         var tr = trEl.getAsJsonObject();
-                        if (!tr.has("name")) continue;
+                        if (!tr.has("name") || tr.get("name").isJsonNull()) continue;
                         String name = tr.get("name").getAsString();
-                        StringBuilder artists = new StringBuilder();
-                        if (tr.has("artists")) for (var a : tr.getAsJsonArray("artists")) {
-                            if (!artists.isEmpty()) artists.append(", ");
-                            artists.append(a.getAsJsonObject().get("name").getAsString());
-                        }
+                        String artists = artistNames(tr);
                         String cover = "";
                         try {
                             var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
-                            if (imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                            if (imgs != null && imgs.size() > 0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
                         } catch (Exception ignored) {}
-                        long dur = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                        long dur = tr.has("duration_ms") && !tr.get("duration_ms").isJsonNull()
+                                ? tr.get("duration_ms").getAsLong() / 1000 : 0;
                         String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
                         hits.add(new ExtractorService.SearchHit(name, artists.toString(),
                                 "spotify:" + id + "|" + name + " " + artists, cover, dur));
@@ -331,20 +388,24 @@ public final class SpotifyAccount {
                 String json = getApi(url);
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
-                var items = root.getAsJsonObject("tracks").getAsJsonArray("items");
+                var tracksObj = root.has("tracks") && root.get("tracks").isJsonObject()
+                        ? root.getAsJsonObject("tracks") : null;
+                var items = tracksObj != null && tracksObj.has("items")
+                        && tracksObj.get("items").isJsonArray()
+                        ? tracksObj.getAsJsonArray("items") : null;
+                if (items == null) return hits;
                 for (var el : items) {
+                    if (el == null || !el.isJsonObject()) continue;
                     var tr = el.getAsJsonObject();
+                    if (!tr.has("name") || tr.get("name").isJsonNull()) continue;
                     String name = tr.get("name").getAsString();
-                    StringBuilder artists = new StringBuilder();
-                    for (var a : tr.getAsJsonArray("artists")) {
-                        if (!artists.isEmpty()) artists.append(", ");
-                        artists.append(a.getAsJsonObject().get("name").getAsString());
-                    }
-                    long durSec = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                    String artists = artistNames(tr);
+                    long durSec = tr.has("duration_ms") && !tr.get("duration_ms").isJsonNull()
+                            ? tr.get("duration_ms").getAsLong() / 1000 : 0;
                     String cover = "";
                     try {
                         var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
-                        if (imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                        if (imgs != null && imgs.size() > 0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
                     } catch (Exception ignored) {}
                     // url field = YouTube match query, resolved on play
                     String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
@@ -357,6 +418,22 @@ public final class SpotifyAccount {
         });
     }
 
+    private static String artistNames(com.google.gson.JsonObject tr) {
+        StringBuilder artists = new StringBuilder();
+        try {
+            if (tr.has("artists") && tr.get("artists").isJsonArray()) {
+                for (var a : tr.getAsJsonArray("artists")) {
+                    if (a == null || !a.isJsonObject()) continue;
+                    var nameEl = a.getAsJsonObject().get("name");
+                    if (nameEl == null || nameEl.isJsonNull()) continue;
+                    if (artists.length() > 0) artists.append(", ");
+                    artists.append(nameEl.getAsString());
+                }
+            }
+        } catch (Exception ignored) {}
+        return artists.toString();
+    }
+
     private static String apiCall(String method, String url, String jsonBody) throws Exception {
         var b = HttpRequest.newBuilder(URI.create(url))
                 .timeout(java.time.Duration.ofSeconds(15))
@@ -365,14 +442,29 @@ public final class SpotifyAccount {
         if (jsonBody != null) b.header("Content-Type", "application/json");
         b.method(method, jsonBody == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(jsonBody));
-        var r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        var request = b.build();
+        var r = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() == 401) {
+            // Access token expired/revoked ahead of our cached expiry:
+            // drop it, refresh, and retry once instead of failing every
+            // call until the cached expiry passes.
+            synchronized (SpotifyAccount.class) { accessToken = ""; accessTokenExpiry = 0; }
+            var retry = HttpRequest.newBuilder(request.uri())
+                    .timeout(java.time.Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + validAccessToken())
+                    .header("Accept", "application/json");
+            if (jsonBody != null) retry.header("Content-Type", "application/json");
+            retry.method(method, jsonBody == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(jsonBody));
+            r = HTTP.send(retry.build(), HttpResponse.BodyHandlers.ofString());
+        }
         if (r.statusCode() >= 400) throw new RuntimeException(apiError(r.statusCode(), r.body()));
-        return r.body();
+        return r.body() == null ? "" : r.body();
     }
 
     public static CompletableFuture<Boolean> likedState(String trackId) {
         return CompletableFuture.supplyAsync(() -> {
-            if (trackId == null || trackId.isBlank() || !isLoggedIn()) return false;
+            if (!validId(trackId) || !isLoggedIn()) return false;
             try {
                 String j = getApi("https://api.spotify.com/v1/me/tracks/contains?ids=" + enc(trackId));
                 return j.trim().startsWith("[true");
@@ -383,7 +475,7 @@ public final class SpotifyAccount {
     public static CompletableFuture<Void> setLiked(String trackId, boolean like) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (trackId == null || trackId.isBlank()) throw new RuntimeException("這首歌沒有 Spotify ID");
+                if (!validId(trackId)) throw new RuntimeException("這首歌沒有 Spotify ID");
                 apiCall(like ? "PUT" : "DELETE",
                         "https://api.spotify.com/v1/me/tracks?ids=" + enc(trackId), null);
                 return null;
@@ -395,7 +487,9 @@ public final class SpotifyAccount {
     public static CompletableFuture<Void> addToPlaylist(String playlistId, String trackId) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (trackId == null || trackId.isBlank()) throw new RuntimeException("這首歌沒有 Spotify ID");
+                // IDs go into a URL path and a JSON body verbatim: validate
+                // instead of trusting nativeId (party tracks carry foreign IDs).
+                if (!validId(trackId) || !validId(playlistId)) throw new RuntimeException("這首歌沒有 Spotify ID");
                 apiCall("POST", "https://api.spotify.com/v1/playlists/" + playlistId + "/tracks",
                         "{\"uris\":[\"spotify:track:" + trackId + "\"]}");
                 return null;
@@ -409,11 +503,18 @@ public final class SpotifyAccount {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String json = getApi("https://api.spotify.com/v1/me/albums?limit=50");
-                var items = new com.google.gson.JsonParser().parse(json).getAsJsonObject()
-                        .getAsJsonArray("items");
+                var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+                var items = root.has("items") && root.get("items").isJsonArray()
+                        ? root.getAsJsonArray("items") : null;
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
+                if (items == null) return hits;
                 for (var el : items) {
-                    var al = el.getAsJsonObject().getAsJsonObject("album");
+                    if (el == null || !el.isJsonObject()) continue;
+                    var al = el.getAsJsonObject().has("album")
+                            && el.getAsJsonObject().get("album").isJsonObject()
+                            ? el.getAsJsonObject().getAsJsonObject("album") : null;
+                    if (al == null || !al.has("name") || al.get("name").isJsonNull()
+                            || !al.has("id") || al.get("id").isJsonNull()) continue;
                     String cover = "";
                     var imgs = al.getAsJsonArray("images");
                     if (imgs != null && imgs.size()>0) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
@@ -432,19 +533,21 @@ public final class SpotifyAccount {
     public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> albumTracks(String albumId) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                if (!validId(albumId)) throw new RuntimeException("Spotify 專輯 ID 不正確");
                 String json = getApi("https://api.spotify.com/v1/albums/" + albumId + "/tracks?limit=50");
-                var items = new com.google.gson.JsonParser().parse(json).getAsJsonObject()
-                        .getAsJsonArray("items");
+                var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+                var items = root.has("items") && root.get("items").isJsonArray()
+                        ? root.getAsJsonArray("items") : null;
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
+                if (items == null) return hits;
                 for (var el : items) {
+                    if (el == null || !el.isJsonObject()) continue;
                     var tr = el.getAsJsonObject();
+                    if (!tr.has("name") || tr.get("name").isJsonNull()) continue;
                     String name = tr.get("name").getAsString();
-                    StringBuilder artists = new StringBuilder();
-                    for (var a : tr.getAsJsonArray("artists")) {
-                        if (!artists.isEmpty()) artists.append(", ");
-                        artists.append(a.getAsJsonObject().get("name").getAsString());
-                    }
-                    long dur = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                    String artists = artistNames(tr);
+                    long dur = tr.has("duration_ms") && !tr.get("duration_ms").isJsonNull()
+                            ? tr.get("duration_ms").getAsLong() / 1000 : 0;
                     String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
                     hits.add(new ExtractorService.SearchHit(name, artists.toString(),
                             "spotify:" + id + "|" + name + " " + artists, "", dur));
@@ -461,10 +564,18 @@ public final class SpotifyAccount {
                 .header("Authorization", "Bearer " + validAccessToken())
                 .header("Accept", "application/json").GET().build();
         var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401) {
+            synchronized (SpotifyAccount.class) { accessToken = ""; accessTokenExpiry = 0; }
+            var retry = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(java.time.Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + validAccessToken())
+                    .header("Accept", "application/json").GET().build();
+            response = HTTP.send(retry, HttpResponse.BodyHandlers.ofString());
+        }
         if (response.statusCode() >= 400) {
             throw new RuntimeException(apiError(response.statusCode(), response.body()));
         }
-        return response.body();
+        return response.body() == null ? "" : response.body();
     }
 
     /** "Spotify API 403: <message>" — message only, never tokens/URLs with codes. */

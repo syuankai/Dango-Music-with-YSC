@@ -2,6 +2,7 @@ package me.sorihiko.dango.musicui
 
 import dev.newpipemusic.extractor.SpotifyAccount
 import me.sorihiko.dango.DangoClient
+import me.sorihiko.dango.i18n.I18n
 import me.sorihiko.dango.music.MusicScreen
 import me.sorihiko.dango.music.MusicSource
 import me.sorihiko.dango.platform.Keys
@@ -34,9 +35,9 @@ internal class LoginDialog(private val screen: MusicScreen) {
     fun open() {
         showing = true
         status = when {
-            SpotifyAccount.isLoggedIn() -> "Spotify 已登入"
-            SpotifyAccount.hasClientId() -> "已設定 Client ID，開啟授權頁後貼回跳轉網址"
-            else -> "先貼上你的 Spotify Client ID"
+            SpotifyAccount.isLoggedIn() -> I18n.text("Spotify is already logged in")
+            SpotifyAccount.hasClientId() -> I18n.text("Client ID saved. Open the authorization page, then paste the redirect URL back.")
+            else -> I18n.text("Paste your Spotify Client ID first")
         }
         focus = if (SpotifyAccount.hasClientId()) 1 else 0
     }
@@ -53,7 +54,7 @@ internal class LoginDialog(private val screen: MusicScreen) {
         if (id.isNotEmpty()) SpotifyAccount.setClientId(id)
         val url = SpotifyAccount.authorizeUrl()
         if (url.isEmpty()) {
-            status = "請先輸入 Client ID"
+            status = I18n.text("Please enter a Client ID first")
             focus = 0
             return
         }
@@ -64,8 +65,8 @@ internal class LoginDialog(private val screen: MusicScreen) {
                 true
             } else false
         } catch (_: Exception) { false }
-        status = if (opened) "已開啟授權頁，同意後把跳轉網址貼到下面"
-            else "授權網址已複製到剪貼簿，貼到瀏覽器開啟"
+        status = if (opened) I18n.text("Authorization page opened. After approving, paste the redirect URL below.")
+            else I18n.text("Authorization URL copied to the clipboard. Paste it into your browser.")
         focus = 1
     }
 
@@ -75,20 +76,20 @@ internal class LoginDialog(private val screen: MusicScreen) {
         if (id.isNotEmpty()) SpotifyAccount.setClientId(id)
         val code = codeText.trim()
         if (code.isEmpty()) {
-            status = "請貼上跳轉後的完整網址（或 code）"
+            status = I18n.text("Please paste the full redirect URL (or the code)")
             focus = 1
             return
         }
         busy = true
-        status = "登入中…"
+        status = I18n.text("Logging in…")
         SpotifyAccount.exchangeCode(code).whenComplete { _, error ->
             busy = false
             if (error != null) {
                 var cause: Throwable = error
                 while (cause.cause != null && cause.cause != cause) cause = cause.cause!!
-                status = cause.message ?: "Spotify 登入失敗"
+                status = cause.message ?: I18n.text("Spotify login failed")
             } else {
-                status = "Spotify 登入成功"
+                status = I18n.text("Spotify login succeeded")
                 codeText = ""
                 showing = false
                 screen.selectSource(MusicSource.SPOTIFY)
@@ -106,36 +107,36 @@ internal class LoginDialog(private val screen: MusicScreen) {
         val box = LayoutBounds((ui.lw - w) / 2f, (ui.lh - h) / 2f, w, h)
         Theme.drawPanel(ctx, box, Theme.WINDOW_RADIUS, shadow = Theme.DIALOG_SHADOW)
 
-        ui.text("登入 Spotify", box.x + 24f, box.y + 22f, 18f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
+        ui.text(I18n.text("Log in to Spotify"), box.x + 24f, box.y + 22f, 18f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
         val closeB = LayoutBounds(box.right - 42f, box.y + 16f, 26f, 26f)
         ctx.drawShape(closeB, ShapeStyle(if (ui.hover(closeB)) Theme.CARD_HOVER else Theme.CARD, 13f))
         ui.text("x", closeB.x + 9.5f, closeB.y + 7f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_MEDIUM)
         hits += closeB to { close() }
 
         var y = box.y + 58f
-        ui.text("播放清單同步用，歌曲會配對到 YouTube 播放。", box.x + 24f, y, 12f, Theme.TEXT_SECONDARY)
+        ui.text(I18n.text("Playlists sync from Spotify; songs are matched to YouTube for playback."), box.x + 24f, y, 12f, Theme.TEXT_SECONDARY)
         y += 30f
 
-        y = field(box, y, "Client ID（在 developer.spotify.com 建立 App 取得）",
-            clientIdText, "貼上 Client ID", 0) { clientIdText = it }
+        y = field(box, y, I18n.text("Client ID (create an app at developer.spotify.com)"),
+            clientIdText, I18n.text("Paste Client ID"), 0) { clientIdText = it }
         y += 14f
 
         // 開啟授權頁
         val authB = LayoutBounds(box.x + 24f, y, w - 48f, 34f)
         ctx.drawShape(authB, ShapeStyle(if (ui.hover(authB)) Theme.CARD_HOVER else Theme.CARD, 17f))
-        val authLabel = "1. 開啟 Spotify 授權頁"
+        val authLabel = I18n.text("1. Open the Spotify authorization page")
         ui.text(authLabel, authB.x + (authB.width - ui.width(authLabel, 13f, Theme.FONT_MEDIUM)) / 2f,
             authB.y + 10f, 13f, Theme.TEXT_PRIMARY, Theme.FONT_MEDIUM)
         hits += authB to { openAuthorize() }
         y += 48f
 
-        y = field(box, y, "2. 同意後把跳轉網址貼回來（127.0.0.1:43821/callback?code=…）",
-            codeText, "貼上完整網址或 code", 1) { codeText = it }
+        y = field(box, y, I18n.text("2. After approving, paste the redirect URL back (127.0.0.1:43821/callback?code=…)"),
+            codeText, I18n.text("Paste the full URL or code"), 1) { codeText = it }
         y += 14f
 
         val loginB = LayoutBounds(box.x + 24f, y, w - 48f, 36f)
         ctx.drawShape(loginB, ShapeStyle(RED, 18f))
-        val loginLabel = if (busy) "登入中…" else "3. 登入"
+        val loginLabel = if (busy) I18n.text("Logging in…") else I18n.text("3. Log in")
         ui.text(loginLabel, loginB.x + (loginB.width - ui.width(loginLabel, 13f, Theme.FONT_SEMIBOLD)) / 2f,
             loginB.y + 11f, 13f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
         hits += loginB to { submit() }

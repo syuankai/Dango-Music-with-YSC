@@ -55,8 +55,9 @@ public class HttpDownloader extends Downloader {
             }
         }
 
-        String cookie = cookies.get(URI.create(request.url()).getHost());
-        if (cookie != null) {
+        String host = URI.create(request.url()).getHost();
+        String cookie = host == null ? null : cookies.get(host);
+        if (cookie != null && !cookie.isBlank()) {
             builder.header("Cookie", cookie);
         }
 
@@ -75,10 +76,25 @@ public class HttpDownloader extends Downloader {
             throw new IOException("Request interrupted", e);
         }
 
-        response.headers().allValues("set-cookie").stream()
-                .map(v -> v.split(";", 2)[0])
-                .reduce((a, b) -> a + "; " + b)
-                .ifPresent(v -> cookies.put(URI.create(request.url()).getHost(), v));
+        // Merge into the jar by cookie name: replacing the whole jar with
+        // only this response's cookies dropped cookies set by earlier
+        // responses (e.g. consent/session cookies from a previous hop).
+        if (host != null) {
+            java.util.Map<String, String> jar = new java.util.LinkedHashMap<>();
+            String existing = cookies.get(host);
+            if (existing != null) {
+                for (String pair : existing.split("; ")) {
+                    int eq = pair.indexOf('=');
+                    if (eq > 0) jar.put(pair.substring(0, eq), pair);
+                }
+            }
+            for (String v : response.headers().allValues("set-cookie")) {
+                String pair = v.split(";", 2)[0].trim();
+                int eq = pair.indexOf('=');
+                if (eq > 0) jar.put(pair.substring(0, eq), pair);
+            }
+            if (!jar.isEmpty()) cookies.put(host, String.join("; ", jar.values()));
+        }
 
         String body = response.body();
         if (response.statusCode() == 429

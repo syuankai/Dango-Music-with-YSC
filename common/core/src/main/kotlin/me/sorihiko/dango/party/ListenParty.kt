@@ -164,7 +164,7 @@ object ListenParty {
     fun create() {
         if (busy || role != Role.NONE) return
         if (MusicPlayer.current?.let { me.sorihiko.dango.music.CloudDrives.privateTrack(it) } == true) {
-            status = "Switch away from the private Kugou cloud track before creating a room."
+            status = "Switch away from the private SoundCloud cloud track before creating a room."
             return
         }
         busy = true
@@ -348,7 +348,7 @@ object ListenParty {
         val track = tracks.getOrNull(start) ?: return
         if (!canControl || !supportsSource(track.source)) return
         if (me.sorihiko.dango.music.CloudDrives.privateTrack(track)) {
-            status = "Private Kugou cloud tracks cannot be shared in Listen Together. Leave the room to play them."
+            status = "Private SoundCloud cloud tracks cannot be shared in Listen Together. Leave the room to play them."
             return
         }
         requestedKey = track.key

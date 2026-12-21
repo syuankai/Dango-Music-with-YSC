@@ -16,11 +16,33 @@ import java.util.concurrent.ConcurrentHashMap
  * YouTube search shelves, playlists are the user's Spotify playlists.
  */
 object MiusSources {
+    /**
+     * Bounded wait with the real cause unwrapped. Plain .get() blocked
+     * Library/player threads forever on a stuck extractor task and surfaced
+     * "ExecutionException: ..." instead of the actual failure message.
+     */
+    private fun <T> await(
+        future: java.util.concurrent.CompletableFuture<T>,
+        seconds: Long,
+        timeoutMessage: String = "請求逾時，換一首試試",
+    ): T = try {
+        future.get(seconds, java.util.concurrent.TimeUnit.SECONDS)
+    } catch (e: java.util.concurrent.TimeoutException) {
+        throw SourceAccessException(timeoutMessage)
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw SourceAccessException("請求被中斷")
+    } catch (e: java.util.concurrent.ExecutionException) {
+        val cause = e.cause
+        if (cause is SourceAccessException) throw cause
+        throw SourceAccessException(cause?.message ?: e.message ?: "請求失敗")
+    }
+
     private fun toTrack(hit: ExtractorService.SearchHit, source: MusicSource): NeteaseTrack =
         NeteaseTrack(
             id = MusicSources.stableId(source, hit.url()),
             name = hit.title(),
-            artists = listOf(hit.uploader()),
+            artists = listOf(hit.uploader()).filter { it.isNotBlank() },
             durationMs = hit.durationSeconds() * 1000,
             coverUrl = hit.coverUrl(),
             source = source,
@@ -55,10 +77,13 @@ object MiusSources {
             val futures = pending.map { (_, query) ->
                 java.util.concurrent.CompletableFuture.supplyAsync {
                     val cover = try {
+                        // Bounded: an unbounded .get() here pins a common-pool
+                        // thread forever when the extractor stalls, and the
+                        // caller's 20 s timeout cannot reclaim it.
                         val hits = when (source) {
-                            MusicSource.SOUNDCLOUD -> ExtractorService.soundCloudSearchHits(query).get()
-                            MusicSource.SPOTIFY -> SpotifyAccount.searchTracks(query).get()
-                            else -> ExtractorService.search(query).get()
+                            MusicSource.SOUNDCLOUD -> await(ExtractorService.soundCloudSearchHits(query), 15)
+                            MusicSource.SPOTIFY -> await(SpotifyAccount.searchTracks(query), 15)
+                            else -> await(ExtractorService.search(query), 15)
                         }
                         hits.firstOrNull { !it.coverUrl().isNullOrEmpty() }?.coverUrl() ?: ""
                     } catch (_: Exception) { "" }
@@ -78,26 +103,30 @@ object MiusSources {
     private fun shelfTracks(id: Long, source: MusicSource): List<NeteaseTrack> {
         val query = shelfQueries[id] ?: return emptyList()
         val hits = if (source == MusicSource.SOUNDCLOUD)
-            ExtractorService.soundCloudSearchHits(query).get()
-        else ExtractorService.search(query).get()
+            await(ExtractorService.soundCloudSearchHits(query), 45)
+        else await(ExtractorService.search(query), 45)
         return hits.map { toTrack(it, source) }
     }
 
     private fun resolveUrl(track: NeteaseTrack): NeteaseApi.SongUrl? {
         val input = if (track.nativeId.startsWith("spotify:"))
             track.nativeId.substringAfter('|', track.name) else track.nativeId
-        val resolved = try {
-            ExtractorService.resolve(input).get(30, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (e: java.util.concurrent.TimeoutException) {
-            throw SourceAccessException("解析播放地址逾時，換一首試試")
-        }
+        if (input.isBlank()) throw SourceAccessException("這首歌沒有可播放的連結")
+        val resolved = await(ExtractorService.resolve(input), 30, "解析播放地址逾時，換一首試試")
         if (resolved.durationSeconds() > 0) {
             track.durationMs = resolved.durationSeconds() * 1000
         }
         if (track.coverUrl.isEmpty() && !resolved.thumbnailUrl().isNullOrEmpty()) {
             track.coverUrl = resolved.thumbnailUrl()
         }
-        return NeteaseApi.SongUrl(resolved.streamUrl(), false)
+        // Carry the alternate stream URLs + a cache-invalidation hook:
+        // previously fallbacks were computed and dropped, and a dead cached
+        // URL kept failing for the whole 10-minute cache window.
+        return NeteaseApi.SongUrl(
+            resolved.streamUrl(), false,
+            fallbacks = resolved.fallbackUrls() ?: emptyList(),
+            onFailure = { ExtractorService.invalidate(input) },
+        )
     }
 
     /** Synced lyrics from LRCLIB (foreign, free) for every source. */
@@ -113,7 +142,7 @@ object MiusSources {
     val youtube = object : MusicSourceApi {
         override val source = MusicSource.YOUTUBE
         override fun search(query: String): List<NeteaseTrack> =
-            ExtractorService.search(query).get().map { toTrack(it, source) }
+            await(ExtractorService.search(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override fun recommend(): List<NeteasePlaylist> = shelves(source,
@@ -135,7 +164,7 @@ object MiusSources {
     val soundcloud = object : MusicSourceApi {
         override val source = MusicSource.SOUNDCLOUD
         override fun search(query: String): List<NeteaseTrack> =
-            ExtractorService.soundCloudSearchHits(query).get().map { toTrack(it, source) }
+            await(ExtractorService.soundCloudSearchHits(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override fun recommend(): List<NeteasePlaylist> = shelves(source,
@@ -155,7 +184,7 @@ object MiusSources {
         override val source = MusicSource.SPOTIFY
         // Search via Spotify Web API; playback matched to YouTube on play.
         override fun search(query: String): List<NeteaseTrack> = try {
-            SpotifyAccount.searchTracks(query).get().map { toTrack(it, source) }
+            await(SpotifyAccount.searchTracks(query), 30).map { toTrack(it, source) }
         } catch (e: Exception) {
             throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 搜尋失敗")
         }
@@ -165,7 +194,7 @@ object MiusSources {
             get() = if (SpotifyAccount.isLoggedIn()) "" else "Spotify 尚未登入（點左上角登入）"
         override fun playlists(): List<NeteasePlaylist> {
             if (!SpotifyAccount.isLoggedIn()) return emptyList()
-            val hits = try { SpotifyAccount.myPlaylists().get() } catch (e: Exception) {
+            val hits = try { await(SpotifyAccount.myPlaylists(), 30) } catch (e: Exception) {
                 throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 同步失敗")
             }
             me.sorihiko.dango.DangoLogger.info("Spotify playlists for UI: {}", hits.size)
@@ -178,14 +207,14 @@ object MiusSources {
         }
         override fun playlistTracks(id: Long): List<NeteaseTrack> {
             spotifyAlbums[id]?.let { albumId ->
-                return SpotifyAccount.albumTracks(albumId).get().map { toTrack(it, source) }
+                return await(SpotifyAccount.albumTracks(albumId), 30).map { toTrack(it, source) }
             }
             if (shelfQueries.containsKey(id)) {
                 val q = shelfQueries[id]!!
                 return search(q)
             }
             val playlistId = spotifyPlaylists[id] ?: return shelfTracks(id, MusicSource.YOUTUBE)
-            val hits = try { SpotifyAccount.playlistTracks(playlistId).get() } catch (e: Exception) {
+            val hits = try { await(SpotifyAccount.playlistTracks(playlistId), 30) } catch (e: Exception) {
                 throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 清單讀取失敗")
             }
             return hits.map { hit ->
@@ -200,23 +229,23 @@ object MiusSources {
         )
         override val canLike: Boolean get() = SpotifyAccount.isLoggedIn()
         override fun likedState(track: NeteaseTrack): Boolean =
-            SpotifyAccount.likedState(spotifyId(track)).get()
+            try { await(SpotifyAccount.likedState(spotifyId(track)), 15) } catch (_: Exception) { false }
         override fun setLiked(track: NeteaseTrack, like: Boolean) {
-            try { SpotifyAccount.setLiked(spotifyId(track), like).get() }
-            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: "Spotify 紅心失敗（可能需要重新登入授權）") }
+            try { await(SpotifyAccount.setLiked(spotifyId(track), like), 15) }
+            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 紅心失敗（可能需要重新登入授權）") }
         }
         override val canAddToPlaylist: Boolean get() = SpotifyAccount.isLoggedIn()
         override fun editablePlaylists(): List<NeteasePlaylist> = playlists().filter { it.owned }
         override fun addToPlaylist(playlist: NeteasePlaylist, track: NeteaseTrack): Boolean {
             val pid = spotifyPlaylists[playlist.id] ?: throw SourceAccessException("找不到 Spotify 播放清單")
-            try { SpotifyAccount.addToPlaylist(pid, spotifyId(track)).get() }
-            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: "加入失敗（可能需要重新登入授權）") }
+            try { await(SpotifyAccount.addToPlaylist(pid, spotifyId(track)), 15) }
+            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: e.message ?: "加入失敗（可能需要重新登入授權）") }
             return true
         }
         override val hasSavedAlbums: Boolean get() = true
         override fun savedAlbums(): List<NeteasePlaylist> {
             if (!SpotifyAccount.isLoggedIn()) return emptyList()
-            val hits = try { SpotifyAccount.savedAlbums().get() } catch (e: Exception) {
+            val hits = try { await(SpotifyAccount.savedAlbums(), 30) } catch (e: Exception) {
                 throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 收藏專輯讀取失敗")
             }
             return hits.map { hit ->

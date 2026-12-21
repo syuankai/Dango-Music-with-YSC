@@ -6,7 +6,17 @@ package me.sorihiko.dango.music
  * Kept only for SongUrl + login-state fields the UI reads.
  */
 object NeteaseApi {
-    class SongUrl(val url: String, val trialOnly: Boolean, val gainDb: Float = 0f, val peak: Float = 0f, val replaced: Boolean = false)
+    class SongUrl(
+        val url: String,
+        val trialOnly: Boolean,
+        val gainDb: Float = 0f,
+        val peak: Float = 0f,
+        val replaced: Boolean = false,
+        /** Alternate stream URLs to try when [url] fails to download. */
+        val fallbacks: List<String> = emptyList(),
+        /** Called when every URL failed (e.g. drop the cached resolve). */
+        val onFailure: (() -> Unit)? = null,
+    )
 
     const val CLOUD_ID = -9001L
     const val FM_ID = -9002L

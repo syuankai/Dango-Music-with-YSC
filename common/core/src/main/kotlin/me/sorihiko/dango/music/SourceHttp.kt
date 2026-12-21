@@ -21,16 +21,18 @@ internal object SourceHttp {
 
     fun bytes(url: String, referer: String, maxBytes: Int = 64 * 1024 * 1024, accept: String? = null, onProgress: (() -> Unit)? = null): ByteArray? {
         val deadline = System.currentTimeMillis() + 90_000
-        var current = URL(url)
+        var current = try { URL(url) } catch (_: Exception) { return null }
         repeat(6) {
-            require(current.protocol == "https" || current.protocol == "http")
+            // A redirect (or a foreign party track) pointing at file:/jar:
+            // etc. is a failed download, not a crash for the loader thread.
+            if (current.protocol != "https" && current.protocol != "http") return null
             val conn = current.openConnection() as HttpURLConnection
             try {
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = 8000
                 conn.readTimeout = 15000
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                conn.setRequestProperty("Referer", referer)
+                if (referer.isNotBlank()) conn.setRequestProperty("Referer", referer)
                 conn.setRequestProperty("Accept-Encoding", "identity")
                 if (accept != null) conn.setRequestProperty("Accept", accept)
                 // googlevideo throttles/stalls plain full-file GETs; a ranged
@@ -44,7 +46,9 @@ internal object SourceHttp {
                 } else {
                     if (code !in 200..299) return null
                     return conn.inputStream.use { input ->
-                        val output = ByteArrayOutputStream()
+                        val hint = conn.contentLengthLong
+                        val output = ByteArrayOutputStream(
+                            if (hint in 1..maxBytes.toLong()) hint.toInt() else 64 * 1024)
                         val buffer = ByteArray(16384)
                         while (true) {
                             // A trickling stream (a few bytes per read-timeout)

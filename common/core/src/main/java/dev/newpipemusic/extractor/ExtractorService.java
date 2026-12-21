@@ -66,6 +66,7 @@ public final class ExtractorService {
     }
 
     public static boolean looksLikeUrl(String input) {
+        if (input == null) return false;
         String s = input.trim().toLowerCase(Locale.ROOT);
         return s.startsWith("http://") || s.startsWith("https://")
                 || s.contains("youtube.com/") || s.contains("youtu.be/")
@@ -90,30 +91,51 @@ public final class ExtractorService {
         }, EXECUTOR);
     }
 
-    /** Search YouTube and resolve the first video result. */
+    /** Search YouTube and resolve the first playable video result. */
     public static CompletableFuture<ResolvedTrack> searchAndResolve(String query) {
-        return CompletableFuture.supplyAsync(() -> {
-            ensureInit();
-            try {
-                SearchInfo search = SearchInfo.getInfo(ServiceList.YouTube,
-                        ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
-                for (InfoItem item : search.getRelatedItems()) {
-                    if (item instanceof StreamInfoItem stream) {
-                        
-                        StreamInfo info = StreamInfo.getInfo(stream.getUrl());
-                        return pickAudio(info);
+        return CompletableFuture.supplyAsync(() -> searchAndResolveSync(query), EXECUTOR);
+    }
+
+    // Synchronous core so callers already on EXECUTOR (spotifyTrack) do not
+    // join() a task queued on the same fixed pool: with all 4 threads waiting
+    // that deadlocks forever. Also tries several results: the first hit is
+    // often a live stream / premiere / region-locked video with no audio.
+    private static ResolvedTrack searchAndResolveSync(String query) {
+        ensureInit();
+        try {
+            SearchInfo search = SearchInfo.getInfo(ServiceList.YouTube,
+                    ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
+            RuntimeException last = null;
+            int tried = 0;
+            for (InfoItem item : search.getRelatedItems()) {
+                if (item instanceof StreamInfoItem stream && tried < 5) {
+                    tried++;
+                    try {
+                        return pickAudio(StreamInfo.getInfo(stream.getUrl()));
+                    } catch (Exception e) {
+                        last = new RuntimeException(friendly(e), e);
                     }
                 }
-                throw new RuntimeException("找不到搜尋結果：" + query);
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new RuntimeException(friendly(e), e);
             }
-        }, EXECUTOR);
+            if (last != null) throw last;
+            throw new RuntimeException("找不到搜尋結果：" + query);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException(friendly(e), e);
+        }
     }
 
     public record SearchHit(String title, String uploader, String url, String coverUrl, long durationSeconds) {
+        // NewPipe/Spotify fields are nullable; Kotlin consumers treat these
+        // as non-null, so normalize once here instead of NPE-ing in the UI.
+        public SearchHit {
+            title = title == null ? "" : title;
+            uploader = uploader == null ? "" : uploader;
+            url = url == null ? "" : url;
+            coverUrl = coverUrl == null ? "" : coverUrl;
+            durationSeconds = Math.max(0, durationSeconds);
+        }
         public SearchHit(String title, String uploader, String url, String coverUrl) {
             this(title, uploader, url, coverUrl, 0);
         }
@@ -142,13 +164,17 @@ public final class ExtractorService {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     public static CompletableFuture<java.util.List<SearchHit>> search(String query) {
-        var cached = SEARCH_CACHE.get(query);
+        if (query == null || query.isBlank()) {
+            return CompletableFuture.completedFuture(java.util.List.of());
+        }
+        final String q = query.trim();
+        var cached = SEARCH_CACHE.get(q);
         if (cached != null) return CompletableFuture.completedFuture(cached);
         return CompletableFuture.supplyAsync(() -> {
             ensureInit();
             try {
                 SearchInfo search = SearchInfo.getInfo(ServiceList.YouTube,
-                        ServiceList.YouTube.getSearchQHFactory().fromQuery(query));
+                        ServiceList.YouTube.getSearchQHFactory().fromQuery(q));
                 java.util.List<SearchHit> hits = new java.util.ArrayList<>();
                 for (InfoItem item : search.getRelatedItems()) {
                     if (item instanceof StreamInfoItem s && hits.size() < 20) {
@@ -156,9 +182,10 @@ public final class ExtractorService {
                                 normalizeYouTubeUrl(s.getUrl()), thumbOf(s), Math.max(0, s.getDuration())));
                     }
                 }
+                java.util.List<SearchHit> result = java.util.List.copyOf(hits);
                 if (SEARCH_CACHE.size() > 32) SEARCH_CACHE.clear();
-                SEARCH_CACHE.put(query, hits);
-                return hits;
+                SEARCH_CACHE.put(q, result);
+                return result;
             } catch (Exception e) {
                 throw new RuntimeException(friendly(e), e);
             }
@@ -189,7 +216,11 @@ public final class ExtractorService {
                 java.util.Set<String> seen = new java.util.HashSet<>();
                 collectPlaylistItems(info.getRelatedItems(), hits, seen);
                 org.schabi.newpipe.extractor.Page page = info.getNextPage();
-                while (hits.size() < 100 && page != null) {
+                int pages = 0;
+                // Cap pages too: a playlist of only private/deleted/duplicate
+                // items never reaches 100 hits and would page forever,
+                // pinning an extractor thread.
+                while (hits.size() < 100 && page != null && pages++ < 10) {
                     var more = PlaylistInfo.getMoreItems(
                             org.schabi.newpipe.extractor.NewPipe.getServiceByUrl(normalized),
                             normalized, page);
@@ -223,10 +254,14 @@ public final class ExtractorService {
     }
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {
-        if (input != null && input.contains("open.spotify.com/track/")) {
+        if (input == null || input.isBlank()) {
+            return CompletableFuture.failedFuture(
+                    new RuntimeException("沒有可播放的曲目連結或搜尋字串"));
+        }
+        if (input.contains("open.spotify.com/track/")) {
             return spotifyTrack(input.trim());
         }
-        if (input != null && input.trim().toLowerCase().startsWith("sc:")) {
+        if (input.trim().toLowerCase(Locale.ROOT).startsWith("sc:")) {
             return soundCloudSearch(input.trim().substring(3).trim());
         }
         String normalized = normalizeYouTubeUrl(input);
@@ -260,7 +295,7 @@ public final class ExtractorService {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String title = spotifyTitle(url);
-                return searchAndResolve(title).join();
+                return searchAndResolveSync(title);
             } catch (Exception e) {
                 throw new RuntimeException("Spotify 曲目解析失敗：" + friendly(e), e);
             }
@@ -271,7 +306,10 @@ public final class ExtractorService {
     public static CompletableFuture<java.util.List<SearchHit>> spotifyPlaylist(String url) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String id = url.replaceAll(".*/playlist/([A-Za-z0-9]+).*", "$1");
+                java.util.regex.Matcher idm = java.util.regex.Pattern
+                        .compile("/playlist/([A-Za-z0-9]+)").matcher(url == null ? "" : url);
+                if (!idm.find()) throw new RuntimeException("Spotify 播放清單連結不正確");
+                String id = idm.group(1);
                 String html = httpGet("https://open.spotify.com/embed/playlist/" + id);
                 java.util.List<SearchHit> hits = new java.util.ArrayList<>();
                 java.util.regex.Matcher m = java.util.regex.Pattern
@@ -302,8 +340,12 @@ public final class ExtractorService {
         var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
                 .timeout(java.time.Duration.ofSeconds(15))
                 .header("User-Agent", "Mozilla/5.0").GET().build();
-        return HTTP.send(request,
-                java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+        var response = HTTP.send(request,
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 400) {
+            throw new RuntimeException("HTTP " + response.statusCode());
+        }
+        return response.body() == null ? "" : response.body();
     }
 
     /** BETA: SoundCloud search (prefix input with sc:). */
@@ -313,11 +355,19 @@ public final class ExtractorService {
             try {
                 SearchInfo search = SearchInfo.getInfo(ServiceList.SoundCloud,
                         ServiceList.SoundCloud.getSearchQHFactory().fromQuery(query));
+                RuntimeException last = null;
+                int tried = 0;
                 for (InfoItem item : search.getRelatedItems()) {
-                    if (item instanceof StreamInfoItem stream) {
-                        return pickAudio(StreamInfo.getInfo(stream.getUrl()));
+                    if (item instanceof StreamInfoItem stream && tried < 5) {
+                        tried++;
+                        try {
+                            return pickAudio(StreamInfo.getInfo(stream.getUrl()));
+                        } catch (Exception e) {
+                            last = new RuntimeException(friendly(e), e);
+                        }
                     }
                 }
+                if (last != null) throw last;
                 throw new RuntimeException("SoundCloud 找不到：" + query);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException(friendly(e), e); }
@@ -326,6 +376,9 @@ public final class ExtractorService {
 
     /** SoundCloud search results as hits (not just the first resolved track). */
     public static CompletableFuture<java.util.List<SearchHit>> soundCloudSearchHits(String query) {
+        if (query == null || query.isBlank()) {
+            return CompletableFuture.completedFuture(java.util.List.of());
+        }
         return CompletableFuture.supplyAsync(() -> {
             ensureInit();
             try {
@@ -346,6 +399,7 @@ public final class ExtractorService {
     }
 
     private static ResolvedTrack pickAudio(StreamInfo info) {
+        if (info == null) throw new RuntimeException("解析不到曲目資訊");
         List<AudioStream> streams = info.getAudioStreams();
         if (streams == null || streams.isEmpty()) {
             throw new RuntimeException("這個連結沒有可播放的音訊串流（可能是直播或受限制內容）");
@@ -381,7 +435,8 @@ public final class ExtractorService {
             }
         }
         MediaFormat format = best.getFormat();
-        return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
+        return new ResolvedTrack(info.getName() == null ? "" : info.getName(),
+                info.getUploaderName() == null ? "" : info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
                 best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
                 info.getUrl() != null && info.getUrl().contains("youtube")

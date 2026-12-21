@@ -11,7 +11,7 @@ import javax.sound.sampled.SourceDataLine
 import kotlin.math.max
 
 /**
- * 内置播放器（网易云 / QQ / 酷狗）：下载音频 → [AudioDecoder] 解码（MP3 / FLAC / Vorbis）→ Java Sound 输出（安卓等不带声音库的 Java 改用游戏的 OpenAL，见 [AudioOutput]）。
+ * 内置播放器（YouTube / Spotify / SoundCloud）：下载音频 → [AudioDecoder] 解码（MP3 / FLAC / Vorbis / Opus）→ Java Sound 输出（安卓等不带声音库的 Java 改用游戏的 OpenAL，见 [AudioOutput]）。
  * 播放进度 = 起始偏移 + 声卡实际已经播放的时长，所以歌词同步是精确的，拖动进度条也没问题。
  */
 object MusicPlayer {
@@ -39,13 +39,16 @@ object MusicPlayer {
     @Volatile var repeatOne = false
     /** 0..1 */
     @Volatile var volume = 0.2f
+        set(v) { field = if (v.isFinite()) v.coerceIn(0f, 1f) else 0f }
 
     /** 声音从哪里放：0 自动（安卓用游戏的 OpenAL，电脑用 Java Sound），1 Java Sound，2 游戏的 OpenAL。换了就从当前位置重新开始放 */
     @Volatile var outputMode = OUTPUT_AUTO
         set(v) {
             if (field == v) return
             field = v
-            if (state == State.PLAYING) seekLocal(positionMs)
+            // PAUSED too: otherwise resume keeps playing through the old
+            // output and the setting appears to do nothing.
+            if (state == State.PLAYING || state == State.PAUSED) seekLocal(positionMs)
         }
 
     // Cached pool, not single-thread: one load stuck in resolve/download used to
@@ -209,10 +212,11 @@ object MusicPlayer {
     @Synchronized @JvmOverloads fun playQueue(tracks: List<NeteaseTrack>, startIndex: Int, radio: (() -> List<NeteaseTrack>)? = null) {
         DangoLogger.info("miusplayer playQueue: {} tracks, start={}, partyRole={}", tracks.size, startIndex, party.role)
         if (lockedByHost()) { DangoLogger.warn("miusplayer playQueue blocked by party host lock"); return }
-        if (tracks.isNotEmpty() && !canPlay(tracks[Math.floorMod(startIndex, tracks.size)])) return
+        if (tracks.isEmpty()) return
+        if (!canPlay(tracks[Math.floorMod(startIndex, tracks.size)])) return
         // 一起听的成员：整个列表交给房主去放（房主换成这个列表，从这首开始）
         if (party.canControl) {
-            if (tracks.isNotEmpty()) party.requestPlayList(tracks, Math.floorMod(startIndex, tracks.size))
+            party.requestPlayList(tracks, Math.floorMod(startIndex, tracks.size))
             return
         }
         queue = tracks
@@ -303,6 +307,7 @@ object MusicPlayer {
     /** 电台：再要几首接到队列后面（去掉已经在队列里的），然后执行 [then] */
     private fun extendRadio(then: (() -> Unit)?) {
         val fetch = radio ?: return
+        val queueAtStart = queue
         radioWorker.execute {
             if (radio !== fetch) return@execute
             // 已经有好几首没放的就不用再要了（连续调用时只要一次）
@@ -312,9 +317,17 @@ object MusicPlayer {
                     emptyList()
                 }
                 if (radio !== fetch) return@execute
-                val have = queue.mapTo(HashSet()) { it.key }
-                val fresh = more.filter { have.add(it.key) }
-                if (fresh.isNotEmpty()) queue = queue + fresh
+                // Queue was replaced while fetching (user opened another
+                // playlist): do not append radio tracks to their queue.
+                // Insert-next/enqueue also swap the list; the next
+                // near-end playIndex re-triggers extension then.
+                synchronized(this@MusicPlayer) {
+                    if (queue === queueAtStart) {
+                        val have = queue.mapTo(HashSet()) { it.key }
+                        val fresh = more.filter { have.add(it.key) }
+                        if (fresh.isNotEmpty()) queue = queue + fresh
+                    }
+                }
             }
             then?.invoke()
         }
@@ -324,7 +337,7 @@ object MusicPlayer {
      * 歌单还在加载时就开始放了：加载出更多后把队列换成更长的版本。
      * 只在队列还是 [from] 本身、并且 [to] 以它为开头时才换，当前这首和播放位置都不变。
      */
-    fun growQueue(from: List<NeteaseTrack>, to: List<NeteaseTrack>) {
+    @Synchronized fun growQueue(from: List<NeteaseTrack>, to: List<NeteaseTrack>) {
         if (queue !== from || radio != null || to.size <= from.size) return
         for (i in from.indices) if (from[i].key != to[i].key) return
         queue = to
@@ -388,7 +401,7 @@ object MusicPlayer {
         startDecode(gen, bytes, target)
     }
 
-    fun next() {
+    @Synchronized fun next() {
         if (external) return SystemMedia.next()
         if (lockedByHost()) return
         if (party.canControl) return party.requestNext()
@@ -397,7 +410,12 @@ object MusicPlayer {
         // 电台按顺序往下放；放到最后一首时先要几首新的再切
         if (radio != null) {
             if (index + 1 < q.size) playIndex(index + 1)
-            else { val from = index; extendRadio { if (index == from) playIndex(from + 1) } }
+            else {
+                val from = index
+                // Index alone is not identity: a new queue can coincidentally
+                // sit at the same index by the time the fetch returns.
+                extendRadio { synchronized(this@MusicPlayer) { if (queue === q && index == from) playIndex(from + 1) } }
+            }
             return
         }
         // 随机播放时，"下一首播放"排上的歌先放（最近排的先放）
@@ -409,7 +427,7 @@ object MusicPlayer {
         playIndex(if (shuffle && q.size > 1) pickRandom(q.size) else index + 1)
     }
 
-    fun prev() {
+    @Synchronized fun prev() {
         if (external) return SystemMedia.prev()
         if (lockedByHost()) return
         if (party.canControl) return party.requestPrev()
@@ -426,7 +444,7 @@ object MusicPlayer {
         return r
     }
 
-    fun togglePause() {
+    @Synchronized fun togglePause() {
         if (external) return SystemMedia.togglePause()
         if (lockedByHost()) return
         // 一起听的成员：本地先生效，再告诉房主
@@ -455,7 +473,7 @@ object MusicPlayer {
         }
     }
 
-    fun seek(ms: Long) {
+    @Synchronized fun seek(ms: Long) {
         if (external) return SystemMedia.seek(ms)
         if (audio == null) return
         if (lockedByHost()) return
@@ -497,11 +515,32 @@ object MusicPlayer {
             if (gen != generation) return
             if (url == null) return fail(gen, "拿不到播放地址")
             progress(gen, "download")
-            val bytes = SourceHttp.bytes(url.url, "") { progress(gen, "download") }
+            // Try the alternate stream URLs before giving up: the best
+            // format's URL is often the expired/403 one. Each attempt is
+            // bounded by SourceHttp's own deadline/read timeout.
+            val candidates = (listOf(url.url) + url.fallbacks).distinct().take(3)
+            var bytes: ByteArray? = null
+            for (candidate in candidates) {
+                if (gen != generation) return
+                progress(gen, "download")
+                val got = try {
+                    SourceHttp.bytes(candidate, "") { progress(gen, "download") }
+                } catch (e: Exception) {
+                    DangoLogger.warn("miusplayer download attempt failed: {}", e.toString())
+                    null
+                }
+                if (got != null && got.isNotEmpty() && (track.cloud || got.size >= 10_000)) {
+                    bytes = got
+                    break
+                }
+            }
             DangoLogger.info("miusplayer download: {} bytes ({} ms total)",
                 bytes?.size ?: -1, System.currentTimeMillis() - t0)
             if (gen != generation) return
-            if (bytes == null || bytes.isEmpty() || (!track.cloud && bytes.size < 10_000)) {
+            if (bytes == null) {
+                // Drop the cached resolve so a replay re-resolves instead of
+                // retrying the same dead URLs for the cache window.
+                try { url.onFailure?.invoke() } catch (_: Exception) {}
                 return fail(gen, "串流下載失敗，換一首試試")
             }
             // Cloud list duration units are not reliable. Use compressed audio timing before enabling seeking.
@@ -518,25 +557,29 @@ object MusicPlayer {
                 kind, measuredGain.toString(), System.currentTimeMillis() - t0)
             if (gen != generation) return
             if (measuredDuration > 0) track.durationMs = measuredDuration
+            val start = (startAt?.invoke() ?: 0L).coerceIn(0L, max(0L, track.durationMs - 1000))
+            // Commit atomically under the player lock: without this, a track
+            // switch landing between the gen check and startDecode let this
+            // stale load overwrite the new track's message/quality/gain --
+            // and with paused=true, flip its state to PAUSED.
             synchronized(this) {
                 if (gen != generation) return
                 audio = bytes
+                playingQuality = PlaybackQuality.describe(bytes, track.durationMs)
+                message = when {
+                    url.trialOnly -> "Preview only: membership is needed for the full song"
+                    url.replaced -> "The original was unavailable, playing another version"
+                    else -> ""
+                }
+                trackGain = if (normalize) measuredGain ?: loudnessGain(url) else 1f
+                if (paused) {
+                    pausedAtMs = start
+                    state = State.PAUSED
+                }
+                startDecode(gen, bytes, start)
             }
-            playingQuality = PlaybackQuality.describe(bytes, track.durationMs)
-            message = when {
-                url.trialOnly -> "Preview only: membership is needed for the full song"
-                url.replaced -> "The original was unavailable, playing another version"
-                else -> ""
-            }
-            trackGain = if (normalize) measuredGain ?: loudnessGain(url) else 1f
             DangoLogger.info("Audio analysis: source={} cloud={} durationMs={} localGain={} appliedGain={}",
                 track.source.key, track.cloud, measuredDuration, measuredGain != null, trackGain)
-            val start = (startAt?.invoke() ?: 0L).coerceIn(0L, max(0L, track.durationMs - 1000))
-            if (paused) {
-                pausedAtMs = start
-                state = State.PAUSED
-            }
-            startDecode(gen, bytes, start)
         } catch (e: Throwable) {
             // 包括 NoClassDefFoundError 之类的 Error：不接住的话线程会悄悄退出，界面一直停在"加载中"
             DangoLogger.warn("miusplayer load failed for {}: {}", track.name, e.toString())
@@ -625,8 +668,14 @@ object MusicPlayer {
             return null
         }
         if (out == null) out = openOutput(format, rate * channels * 2 / 4)
-        line = out
-        if (state == State.PAUSED) out.stop() else out.start()
+        synchronized(this) {
+            if (gen != generation) {
+                try { out.close() } catch (_: Exception) {}
+                return null
+            }
+            line = out
+            if (state == State.PAUSED) out.stop() else out.start()
+        }
         return out
     }
 
@@ -738,13 +787,26 @@ object MusicPlayer {
                 }
                 if (out == null) {
                     val format = AudioFormat(frame.rate.toFloat(), 16, frame.channels, true, false)
-                    out = openOutput(format, frame.rate * frame.channels * 2 / 4)   // 约 0.25 秒缓冲
-                    line = out
-                    if (state == State.PAUSED) {
-                        out.stop()
-                    } else {
-                        out.start()
-                        state = State.PLAYING
+                    val opened = openOutput(format, frame.rate * frame.channels * 2 / 4)   // 约 0.25 秒缓冲
+                    out = opened
+                    // openOutput can block; a track switch meanwhile must not
+                    // let this stale decode steal `line`/state from the new
+                    // track (its stopLine would then close the wrong output).
+                    val stale = synchronized(this) {
+                        if (gen != generation) true else {
+                            line = opened
+                            if (state == State.PAUSED) {
+                                opened.stop()
+                            } else {
+                                opened.start()
+                                state = State.PLAYING
+                            }
+                            false
+                        }
+                    }
+                    if (stale) {
+                        try { opened.close() } catch (_: Exception) {}
+                        return
                     }
                     DangoLogger.info("miusplayer first frame written, state={}", state)
                 }

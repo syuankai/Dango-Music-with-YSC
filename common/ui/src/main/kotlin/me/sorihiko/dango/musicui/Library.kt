@@ -268,6 +268,9 @@ request.api.search(q)
         charts = null; chartsLoading = false
         albums = null; albumsLoading = false; albumsFailed = false
         searchResults = null; searching = false; searchError = ""; status = ""
+        // account-scoped state must not survive logout / account switch
+        likedState.clear(); likedCheckAt.clear()
+        addTargets = null; addTargetsSource = null
         reloadPlaylists()
         loadRecommend()
         if (ScreenState.page == Page.CHARTS) loadCharts()

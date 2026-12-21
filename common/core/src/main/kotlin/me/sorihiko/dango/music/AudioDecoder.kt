@@ -63,6 +63,11 @@ private class Mp3(bytes: ByteArray) : AudioDecoder {
             val header = stream.readFrame() ?: return null
             try {
                 val pcm = decoder.decodeFrame(header, stream) as SampleBuffer
+                // A corrupt header can report rate 0 / absurd channels, which
+                // turned Frame.durationMs into Infinity/NaN downstream.
+                if (header.frequency() !in 8000..192000 || pcm.channelCount !in 1..2) {
+                    throw IllegalStateException("Unsupported MP3 frame format")
+                }
                 return AudioDecoder.Frame(pcm.buffer, pcm.bufferLength, header.frequency(), pcm.channelCount)
             } catch (_: Exception) { } finally { stream.closeFrame() }
         }
@@ -72,8 +77,11 @@ private class Mp3(bytes: ByteArray) : AudioDecoder {
         var skipped = 0f
         while (skipped < ms && active()) {
             val header = stream.readFrame() ?: break
-            skipped += header.ms_per_frame()
-            stream.closeFrame()
+            try {
+                skipped += header.ms_per_frame()
+            } finally {
+                stream.closeFrame()
+            }
         }
         return skipped
     }
@@ -88,7 +96,7 @@ private class Vorbis(bytes: ByteArray) : AudioDecoder {
         if (count == 0) return null
         check(count > 0) { "Damaged Ogg Vorbis audio" }
         val info = stream.getInfo(-1)
-        check(info.rate in 8000..192000 && info.channels in 1..2 && count % (info.channels * 2) == 0) { "Unsupported Vorbis audio format" }
+        check(info != null && info.rate in 8000..192000 && info.channels in 1..2 && count % (info.channels * 2) == 0) { "Unsupported Vorbis audio format" }
         val pcm = ShortArray(count / 2)
         for (i in pcm.indices) pcm[i] = ((buffer[i * 2].toInt() and 255) or (buffer[i * 2 + 1].toInt() shl 8)).toShort()
         return AudioDecoder.Frame(pcm, pcm.size, info.rate, info.channels)
@@ -122,7 +130,13 @@ private class Lava(bytes: ByteArray) : AudioDecoder {
         LavaNatives.ensure()
         tempFile = java.io.File.createTempFile("miusplayer-", ".audio")
         tempFile.deleteOnExit()
-        java.nio.file.Files.write(tempFile.toPath(), bytes)
+        try {
+            java.nio.file.Files.write(tempFile.toPath(), bytes)
+        } catch (e: Throwable) {
+            // Otherwise every failed write leaks a temp file until exit.
+            try { tempFile.delete() } catch (_: Exception) {}
+            throw e
+        }
         manager = LavaNatives.manager()
         player = manager.createPlayer()
         player.addListener(object : com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter() {
@@ -141,20 +155,26 @@ private class Lava(bytes: ByteArray) : AudioDecoder {
         val latch = java.util.concurrent.CountDownLatch(1)
         var loaded: com.sedmelluq.discord.lavaplayer.track.AudioTrack? = null
         var loadError: String? = null
-        manager.loadItem(com.sedmelluq.discord.lavaplayer.track.AudioReference(tempFile.absolutePath, null),
-            object : com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler {
-                override fun trackLoaded(t: com.sedmelluq.discord.lavaplayer.track.AudioTrack) { loaded = t; latch.countDown() }
-                override fun playlistLoaded(pl: com.sedmelluq.discord.lavaplayer.track.AudioPlaylist) {
-                    loaded = pl.tracks.firstOrNull(); latch.countDown()
-                }
-                override fun noMatches() { loadError = "No decodable audio was found."; latch.countDown() }
-                override fun loadFailed(e: com.sedmelluq.discord.lavaplayer.tools.FriendlyException) {
-                    loadError = e.message ?: "load failed"; latch.countDown()
-                }
-            })
-        if (!latch.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+        try {
+            manager.loadItem(com.sedmelluq.discord.lavaplayer.track.AudioReference(tempFile.absolutePath, null),
+                object : com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler {
+                    override fun trackLoaded(t: com.sedmelluq.discord.lavaplayer.track.AudioTrack) { loaded = t; latch.countDown() }
+                    override fun playlistLoaded(pl: com.sedmelluq.discord.lavaplayer.track.AudioPlaylist) {
+                        loaded = pl.tracks.firstOrNull(); latch.countDown()
+                    }
+                    override fun noMatches() { loadError = "No decodable audio was found."; latch.countDown() }
+                    override fun loadFailed(e: com.sedmelluq.discord.lavaplayer.tools.FriendlyException) {
+                        loadError = e.message ?: "load failed"; latch.countDown()
+                    }
+                })
+            if (!latch.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                cleanup()
+                throw SourceAccessException("Audio decode timed out.")
+            }
+        } catch (e: Throwable) {
+            if (e is SourceAccessException) throw e
             cleanup()
-            throw SourceAccessException("Audio decode timed out.")
+            throw e
         }
         track = loaded ?: run {
             cleanup()

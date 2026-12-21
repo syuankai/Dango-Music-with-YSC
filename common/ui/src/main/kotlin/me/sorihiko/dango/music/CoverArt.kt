@@ -23,6 +23,8 @@ class CoverArt {
     @Volatile private var pendingKey: String? = null
     @Volatile private var pendingImage: BufferedImage? = null
     private var requestedKey: String? = null
+    private var requestedUrl: String? = null
+    @Volatile private var failedAtMs = 0L
 
     var location: Texture? = null
         private set
@@ -46,8 +48,12 @@ class CoverArt {
 
     /** 按封面地址加载（同一首歌只加载一次） */
     fun requestUrl(key: String, url: String) {
-        if (key == requestedKey) return
+        // Same track but cover URL arrived/changed later: refetch. After a
+        // failure wait before retrying instead of hammering every frame.
+        if (key == requestedKey && url == requestedUrl) return
+        if (key == requestedKey && requestedUrl == null && System.currentTimeMillis() - failedAtMs < 8_000L) return
         requestedKey = key
+        requestedUrl = url
         worker.execute {
             val img = try {
                 // 缩图参数只有网易云的图床认，QQ / 酷狗的地址原样下载
@@ -62,6 +68,9 @@ class CoverArt {
             if (img != null && requestedKey == key) {
                 pendingImage = img
                 pendingKey = key
+            } else if (img == null && requestedKey == key) {
+                failedAtMs = System.currentTimeMillis()
+                requestedUrl = null
             }
         }
     }
@@ -153,6 +162,8 @@ class CoverArt {
         location = null
         shownKey = null
         requestedKey = null
+        requestedUrl = null
+        failedAtMs = 0L
         pendingImage = null
         palette = emptyList()
     }
