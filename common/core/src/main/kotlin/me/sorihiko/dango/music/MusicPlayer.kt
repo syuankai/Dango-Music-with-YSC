@@ -390,6 +390,7 @@ object MusicPlayer {
                     state = State.PLAYING
                     l.start()
                 } else {
+                    state = State.PLAYING
                     seekLocal(pausedAtMs)
                 }
             }
@@ -427,6 +428,7 @@ object MusicPlayer {
     // ---------------------------------------------------------------- 加载 / 解码
 
     private fun load(gen: Int, track: NeteaseTrack, startAt: (() -> Long)? = null, paused: Boolean = false) {
+        if (gen != generation) return // stale queued load: skip resolve+download entirely
         try {
             val url = MusicSources.api(track.source).songUrl(track)
             if (gen != generation) return
@@ -441,7 +443,10 @@ object MusicPlayer {
             val measuredGain = if (normalize) AudioAnalysis.gain(bytes) { gen == generation } else null
             if (gen != generation) return
             if (measuredDuration > 0) track.durationMs = measuredDuration
-            audio = bytes
+            synchronized(this) {
+                if (gen != generation) return
+                audio = bytes
+            }
             playingQuality = PlaybackQuality.describe(bytes, track.durationMs)
             message = when {
                 url.trialOnly -> "Preview only: membership is needed for the full song"

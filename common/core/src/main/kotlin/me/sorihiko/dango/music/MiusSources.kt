@@ -1,7 +1,9 @@
 package me.sorihiko.dango.music
 
 import dev.newpipemusic.extractor.ExtractorService
+import dev.newpipemusic.extractor.LyricsService
 import dev.newpipemusic.extractor.SpotifyAccount
+import me.sorihiko.dango.lyrics.LyricLine
 import me.sorihiko.dango.lyrics.Lyrics
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,6 +30,9 @@ object MiusSources {
     /** Playlist-card id -> what to fetch when opened (YouTube query or Spotify playlist id). */
     private val shelfQueries = ConcurrentHashMap<Long, String>()
     private val spotifyPlaylists = ConcurrentHashMap<Long, String>()
+    private val spotifyAlbums = ConcurrentHashMap<Long, String>()
+    private fun spotifyId(track: NeteaseTrack): String =
+        if (track.nativeId.startsWith("spotify:")) track.nativeId.removePrefix("spotify:").substringBefore('|') else ""
 
     private fun shelf(source: MusicSource, name: String, query: String): NeteasePlaylist {
         val id = MusicSources.stableId(source, "shelf:$query")
@@ -37,12 +42,17 @@ object MiusSources {
 
     private fun shelfTracks(id: Long, source: MusicSource): List<NeteaseTrack> {
         val query = shelfQueries[id] ?: return emptyList()
-        return ExtractorService.search(query).get().map { toTrack(it, source) }
+        val hits = if (source == MusicSource.SOUNDCLOUD)
+            ExtractorService.soundCloudSearchHits(query).get()
+        else ExtractorService.search(query).get()
+        return hits.map { toTrack(it, source) }
     }
 
     private fun resolveUrl(track: NeteaseTrack): NeteaseApi.SongUrl? {
-        val resolved = ExtractorService.resolve(track.nativeId).get()
-        if (track.durationMs <= 0 && resolved.durationSeconds() > 0) {
+        val input = if (track.nativeId.startsWith("spotify:"))
+            track.nativeId.substringAfter('|', track.name) else track.nativeId
+        val resolved = ExtractorService.resolve(input).get()
+        if (resolved.durationSeconds() > 0) {
             track.durationMs = resolved.durationSeconds() * 1000
         }
         if (track.coverUrl.isEmpty() && !resolved.thumbnailUrl().isNullOrEmpty()) {
@@ -51,12 +61,22 @@ object MiusSources {
         return NeteaseApi.SongUrl(resolved.streamUrl(), false)
     }
 
+    /** Synced lyrics from LRCLIB (foreign, free) for every source. */
+    private fun lrclib(track: NeteaseTrack): Lyrics? {
+        val lines = LyricsService.fetch(
+            track.name, track.artists.firstOrNull() ?: "",
+            if (track.durationMs > 0) track.durationMs / 1000 else 0,
+        ).get()
+        if (lines.isEmpty()) return null
+        return Lyrics(lines.map { LyricLine(it.atMs(), it.text()) }, "LRCLIB")
+    }
+
     val youtube = object : MusicSourceApi {
         override val source = MusicSource.YOUTUBE
         override fun search(query: String): List<NeteaseTrack> =
             ExtractorService.search(query).get().map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
-        override fun lyrics(track: NeteaseTrack): Lyrics? = null
+        override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override fun recommend(): List<NeteasePlaylist> = listOf(
             shelf(source, "熱門音樂", "熱門音樂 2026"),
             shelf(source, "台灣流行", "台灣流行音樂 熱門"),
@@ -78,18 +98,30 @@ object MiusSources {
         override fun search(query: String): List<NeteaseTrack> =
             ExtractorService.soundCloudSearchHits(query).get().map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
-        override fun lyrics(track: NeteaseTrack): Lyrics? = null
-        override fun recommend(): List<NeteasePlaylist> = emptyList()
-        override fun charts(): List<NeteasePlaylist> = emptyList()
+        override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
+        override fun recommend(): List<NeteasePlaylist> = listOf(
+            shelf(source, "SoundCloud 熱門", "popular"),
+            shelf(source, "Lo-fi", "lofi"),
+            shelf(source, "電子音樂", "electronic dance"),
+            shelf(source, "獨立音樂", "indie"),
+        )
+        override fun charts(): List<NeteasePlaylist> = listOf(
+            shelf(source, "SoundCloud 趨勢", "trending"),
+            shelf(source, "Hip-Hop", "hip hop"),
+        )
+        override fun playlistTracks(id: Long): List<NeteaseTrack> = shelfTracks(id, source)
     }
 
     val spotify = object : MusicSourceApi {
         override val source = MusicSource.SPOTIFY
-        // Spotify is metadata only: search/playback are matched on YouTube.
-        override fun search(query: String): List<NeteaseTrack> =
-            ExtractorService.search(query).get().map { toTrack(it, MusicSource.YOUTUBE) }
+        // Search via Spotify Web API; playback matched to YouTube on play.
+        override fun search(query: String): List<NeteaseTrack> = try {
+            SpotifyAccount.searchTracks(query).get().map { toTrack(it, source) }
+        } catch (e: Exception) {
+            throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 搜尋失敗")
+        }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
-        override fun lyrics(track: NeteaseTrack): Lyrics? = null
+        override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override val libraryWarning: String
             get() = if (SpotifyAccount.isLoggedIn()) "" else "Spotify 尚未登入（點左上角登入）"
         override fun playlists(): List<NeteasePlaylist> {
@@ -101,6 +133,13 @@ object MiusSources {
             }
         }
         override fun playlistTracks(id: Long): List<NeteaseTrack> {
+            spotifyAlbums[id]?.let { albumId ->
+                return SpotifyAccount.albumTracks(albumId).get().map { toTrack(it, source) }
+            }
+            if (shelfQueries.containsKey(id)) {
+                val q = shelfQueries[id]!!
+                return search(q)
+            }
             val playlistId = spotifyPlaylists[id] ?: return shelfTracks(id, MusicSource.YOUTUBE)
             return SpotifyAccount.playlistTracks(playlistId).get().map { hit ->
                 // nativeId is a "title artist" query; resolve() searches YouTube for it.
@@ -108,6 +147,33 @@ object MiusSources {
             }
         }
         override fun recommend(): List<NeteasePlaylist> = playlists()
-        override fun charts(): List<NeteasePlaylist> = emptyList()
+        override fun charts(): List<NeteasePlaylist> = listOf(
+            shelf(source, "Spotify 熱門搜尋", "top hits"),
+            shelf(source, "華語流行", "華語流行"),
+        )
+        override val canLike: Boolean get() = SpotifyAccount.isLoggedIn()
+        override fun likedState(track: NeteaseTrack): Boolean =
+            SpotifyAccount.likedState(spotifyId(track)).get()
+        override fun setLiked(track: NeteaseTrack, like: Boolean) {
+            try { SpotifyAccount.setLiked(spotifyId(track), like).get() }
+            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: "Spotify 紅心失敗（可能需要重新登入授權）") }
+        }
+        override val canAddToPlaylist: Boolean get() = SpotifyAccount.isLoggedIn()
+        override fun editablePlaylists(): List<NeteasePlaylist> = playlists()
+        override fun addToPlaylist(playlist: NeteasePlaylist, track: NeteaseTrack): Boolean {
+            val pid = spotifyPlaylists[playlist.id] ?: throw SourceAccessException("找不到 Spotify 播放清單")
+            try { SpotifyAccount.addToPlaylist(pid, spotifyId(track)).get() }
+            catch (e: Exception) { throw SourceAccessException(e.cause?.message ?: "加入失敗（可能需要重新登入授權）") }
+            return true
+        }
+        override val hasSavedAlbums: Boolean get() = true
+        override fun savedAlbums(): List<NeteasePlaylist> {
+            if (!SpotifyAccount.isLoggedIn()) return emptyList()
+            return SpotifyAccount.savedAlbums().get().map { hit ->
+                val id = MusicSources.stableId(source, "album:" + hit.url())
+                spotifyAlbums[id] = hit.url()
+                NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), false, album = true)
+            }
+        }
     }
 }

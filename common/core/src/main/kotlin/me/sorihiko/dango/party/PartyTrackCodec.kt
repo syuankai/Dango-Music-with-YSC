@@ -14,19 +14,14 @@ internal object PartyTrackCodec {
         addProperty("cover", track.coverUrl); addProperty("duration", track.durationMs)
     }
     fun read(data: JsonObject): NeteaseTrack? {
-        val key = data.text("source").ifEmpty { "netease" }
+        val key = data.text("source").ifEmpty { "youtube" }
         val source = MusicSource.values().firstOrNull { it.key == key } ?: return null
         val nativeRaw = data.text("nativeId").ifEmpty { data.text("trackId") }
-        val native = if (source == MusicSource.SOUNDCLOUD) nativeRaw.uppercase(java.util.Locale.ROOT) else nativeRaw
-        val id = when (source) {
-            MusicSource.YOUTUBE -> native.toLongOrNull()?.takeIf { it > 0 } ?: return null
-            MusicSource.SPOTIFY -> if (validMid(native)) MusicSources.stableId(source,native) else return null
-            MusicSource.SOUNDCLOUD -> if (native.matches(Regex("[A-F0-9]{32}"))) MusicSources.stableId(source,native) else return null
-        }
+        val native = nativeRaw.take(2048)
+        if (native.isEmpty()) return null
+        val id = MusicSources.stableId(source, native)
         val media = data.text("mediaId").ifEmpty { native }
         val album = data.text("albumId")
-        if (source == MusicSource.SPOTIFY && (!validMid(media) || (album.isNotEmpty() && !validMid(album)))) return null
-        if (source == MusicSource.SOUNDCLOUD && (!media.equals(native,true) || !album.matches(Regex("[0-9]{0,20}")))) return null
         return NeteaseTrack(id, data.text("name").take(1024), data.text("artists").take(2048).split(" / ").filter { it.isNotEmpty() },
             data.number("duration").coerceIn(0,24*60*60*1000L), data.text("cover").take(4096), source,native,media,album)
             .apply { if (album.isNotEmpty()) albumName = data.text("albumName").take(1024) }

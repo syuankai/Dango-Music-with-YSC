@@ -21,10 +21,6 @@ object CredentialStore {
 
     /** 以前存在 config 目录里的凭证文件，启动时搬走 */
     private val FILES = listOf(
-        "netease_cookie.txt",
-        "qq_session.json",
-        "kugou_session.json",
-        "kugou_device.json",
         "firebase_auth.json",
     )
 
@@ -34,10 +30,10 @@ object CredentialStore {
         val home = Paths.get(System.getProperty("user.home"))
         fun env(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }?.takeIf { it.isAbsolute }
         when {
-            os.contains("win") -> (env("APPDATA") ?: home.resolve("AppData").resolve("Roaming")).resolve("DangoMusic")
+            os.contains("win") -> (env("APPDATA") ?: home.resolve("AppData").resolve("Roaming")).resolve("miusplayer")
             os.contains("mac") || os.contains("darwin") ->
-                home.resolve("Library").resolve("Application Support").resolve("DangoMusic")
-            else -> (env("XDG_DATA_HOME") ?: home.resolve(".local").resolve("share")).resolve("dangomusic")
+                home.resolve("Library").resolve("Application Support").resolve("miusplayer")
+            else -> (env("XDG_DATA_HOME") ?: home.resolve(".local").resolve("share")).resolve("miusplayer")
         }
     } catch (_: Exception) {
         null

@@ -156,7 +156,7 @@ internal class PartyPage(private val screen: MusicScreen) {
         ui.wrap2(st, (area.right - x).coerceAtMost(560f), 12f, Theme.FONT_MEDIUM).forEachIndexed { i, line ->
             ui.text(line, x, y + i * 16f, 12f, RED, Theme.FONT_MEDIUM)
         }
-        ui.text(I18n.text("Everyone streams from their own music account. VIP and region permissions apply to each member."),
+        ui.text(I18n.text("Everyone streams the same song from YouTube / Spotify / SoundCloud."),
             x, area.bottom - 20f, 10f, Theme.TEXT_TERTIARY)
     }
 

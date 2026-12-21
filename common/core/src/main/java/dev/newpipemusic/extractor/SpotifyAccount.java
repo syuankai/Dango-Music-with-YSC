@@ -113,7 +113,7 @@ public final class SpotifyAccount {
             String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
             return "https://accounts.spotify.com/authorize?response_type=code"
                     + "&client_id=" + enc(clientId)
-                    + "&scope=" + enc("playlist-read-private playlist-read-collaborative user-library-read")
+                    + "&scope=" + enc("playlist-read-private playlist-read-collaborative user-library-read user-library-modify playlist-modify-public playlist-modify-private")
                     + "&redirect_uri=" + enc(REDIRECT_URI)
                     + "&code_challenge_method=S256&code_challenge=" + challenge;
         } catch (Exception e) {
@@ -182,7 +182,10 @@ public final class SpotifyAccount {
                 java.util.Set<String> seen = new java.util.HashSet<>();
                 while (m.find() && hits.size() < 50) {
                     if (seen.add(m.group(1))) {
-                        hits.add(new ExtractorService.SearchHit(m.group(2), "Spotify", m.group(1)));
+                        String cover = "";
+                        var img = COVER_PATTERN.matcher(json.substring(m.end()));
+                        if (img.find()) cover = img.group(1);
+                        hits.add(new ExtractorService.SearchHit(m.group(2), "Spotify", m.group(1), cover));
                     }
                 }
                 if (hits.isEmpty()) throw new RuntimeException("Spotify 帳號裡找不到播放清單");
@@ -192,25 +195,37 @@ public final class SpotifyAccount {
         });
     }
 
-    /** Tracks of one playlist as YouTube search queries (title + artist). */
+    /** Tracks of one playlist; playback matched to YouTube via title+artist query. */
     public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> playlistTracks(String playlistId) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 String url = "https://api.spotify.com/v1/playlists/" + playlistId
-                        + "/tracks?limit=100&fields=items(track(name,artists(name),album(images))),next";
+                        + "/tracks?limit=100&fields=items(track(id,name,duration_ms,artists(name),album(images))),next";
                 while (url != null && hits.size() < 200) {
                     String json = getApi(url);
-                    var m = java.util.regex.Pattern
-                            .compile("\"name\":\"([^\"]+)\",\"artists\":\\[\\{\"name\":\"([^\"]+)\"")
-                            .matcher(json);
-                    while (m.find() && hits.size() < 200) {
-                        // Album cover (first image after this track's artists)
+                    var root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+                    for (var el : root.getAsJsonArray("items")) {
+                        if (hits.size() >= 200) break;
+                        var trEl = el.getAsJsonObject().get("track");
+                        if (trEl == null || trEl.isJsonNull()) continue;
+                        var tr = trEl.getAsJsonObject();
+                        if (!tr.has("name")) continue;
+                        String name = tr.get("name").getAsString();
+                        StringBuilder artists = new StringBuilder();
+                        if (tr.has("artists")) for (var a : tr.getAsJsonArray("artists")) {
+                            if (!artists.isEmpty()) artists.append(", ");
+                            artists.append(a.getAsJsonObject().get("name").getAsString());
+                        }
                         String cover = "";
-                        var img = COVER_PATTERN.matcher(json.substring(m.end()));
-                        if (img.find()) cover = img.group(1);
-                        hits.add(new ExtractorService.SearchHit(
-                                m.group(1), m.group(2), m.group(1) + " " + m.group(2), cover));
+                        try {
+                            var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
+                            if (!imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                        } catch (Exception ignored) {}
+                        long dur = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                        String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
+                        hits.add(new ExtractorService.SearchHit(name, artists.toString(),
+                                "spotify:" + id + "|" + name + " " + artists, cover, dur));
                     }
                     String next = jsonField(json, "next");
                     url = next.isBlank() || "null".equals(next) ? null : next;
@@ -219,6 +234,139 @@ public final class SpotifyAccount {
                 return hits;
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException("Spotify 清單讀取失敗：" + e.getMessage(), e); }
+        });
+    }
+
+    /** Search tracks via Spotify Web API. Playback is matched to YouTube later. */
+    public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> searchTracks(String query) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                if (!isLoggedIn()) throw new RuntimeException("Spotify 尚未登入，無法使用 Spotify 搜尋（點左上角登入）");
+                String url = "https://api.spotify.com/v1/search?type=track&limit=20&q=" + enc(query);
+                String json = getApi(url);
+                java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
+                var root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+                var items = root.getAsJsonObject("tracks").getAsJsonArray("items");
+                for (var el : items) {
+                    var tr = el.getAsJsonObject();
+                    String name = tr.get("name").getAsString();
+                    StringBuilder artists = new StringBuilder();
+                    for (var a : tr.getAsJsonArray("artists")) {
+                        if (!artists.isEmpty()) artists.append(", ");
+                        artists.append(a.getAsJsonObject().get("name").getAsString());
+                    }
+                    long durSec = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                    String cover = "";
+                    try {
+                        var imgs = tr.getAsJsonObject("album").getAsJsonArray("images");
+                        if (!imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                    } catch (Exception ignored) {}
+                    // url field = YouTube match query, resolved on play
+                    String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
+                    hits.add(new ExtractorService.SearchHit(name, artists.toString(),
+                            "spotify:" + id + "|" + name + " " + artists, cover, durSec));
+                }
+                return hits;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException("Spotify 搜尋失敗：" + e.getMessage(), e); }
+        });
+    }
+
+    private static String apiCall(String method, String url, String jsonBody) throws Exception {
+        var b = HttpRequest.newBuilder(URI.create(url))
+                .timeout(java.time.Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + validAccessToken())
+                .header("Accept", "application/json");
+        if (jsonBody != null) b.header("Content-Type", "application/json");
+        b.method(method, jsonBody == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(jsonBody));
+        var r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() >= 400) throw new RuntimeException("Spotify API " + r.statusCode());
+        return r.body();
+    }
+
+    public static CompletableFuture<Boolean> likedState(String trackId) {
+        return CompletableFuture.supplyAsync(() -> {
+            if (trackId == null || trackId.isBlank() || !isLoggedIn()) return false;
+            try {
+                String j = getApi("https://api.spotify.com/v1/me/tracks/contains?ids=" + enc(trackId));
+                return j.trim().startsWith("[true");
+            } catch (Exception e) { return false; }
+        });
+    }
+
+    public static CompletableFuture<Void> setLiked(String trackId, boolean like) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                if (trackId == null || trackId.isBlank()) throw new RuntimeException("這首歌沒有 Spotify ID");
+                apiCall(like ? "PUT" : "DELETE",
+                        "https://api.spotify.com/v1/me/tracks?ids=" + enc(trackId), null);
+                return null;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException("Spotify 紅心失敗：" + e.getMessage(), e); }
+        });
+    }
+
+    public static CompletableFuture<Void> addToPlaylist(String playlistId, String trackId) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                if (trackId == null || trackId.isBlank()) throw new RuntimeException("這首歌沒有 Spotify ID");
+                apiCall("POST", "https://api.spotify.com/v1/playlists/" + playlistId + "/tracks",
+                        "{\"uris\":[\"spotify:track:" + trackId + "\"]}");
+                return null;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException("加入 Spotify 播放清單失敗：" + e.getMessage(), e); }
+        });
+    }
+
+    /** Saved albums as hits (title, artist, albumId, cover). */
+    public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> savedAlbums() {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                String json = getApi("https://api.spotify.com/v1/me/albums?limit=50");
+                var items = com.google.gson.JsonParser.parseString(json).getAsJsonObject()
+                        .getAsJsonArray("items");
+                java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
+                for (var el : items) {
+                    var al = el.getAsJsonObject().getAsJsonObject("album");
+                    String cover = "";
+                    var imgs = al.getAsJsonArray("images");
+                    if (imgs != null && !imgs.isEmpty()) cover = imgs.get(0).getAsJsonObject().get("url").getAsString();
+                    String artist = "";
+                    var ars = al.getAsJsonArray("artists");
+                    if (ars != null && !ars.isEmpty()) artist = ars.get(0).getAsJsonObject().get("name").getAsString();
+                    hits.add(new ExtractorService.SearchHit(al.get("name").getAsString(), artist,
+                            al.get("id").getAsString(), cover));
+                }
+                return hits;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException("Spotify 收藏專輯讀取失敗：" + e.getMessage(), e); }
+        });
+    }
+
+    public static CompletableFuture<java.util.List<ExtractorService.SearchHit>> albumTracks(String albumId) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                String json = getApi("https://api.spotify.com/v1/albums/" + albumId + "/tracks?limit=50");
+                var items = com.google.gson.JsonParser.parseString(json).getAsJsonObject()
+                        .getAsJsonArray("items");
+                java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
+                for (var el : items) {
+                    var tr = el.getAsJsonObject();
+                    String name = tr.get("name").getAsString();
+                    StringBuilder artists = new StringBuilder();
+                    for (var a : tr.getAsJsonArray("artists")) {
+                        if (!artists.isEmpty()) artists.append(", ");
+                        artists.append(a.getAsJsonObject().get("name").getAsString());
+                    }
+                    long dur = tr.has("duration_ms") ? tr.get("duration_ms").getAsLong() / 1000 : 0;
+                    String id = tr.has("id") && !tr.get("id").isJsonNull() ? tr.get("id").getAsString() : "";
+                    hits.add(new ExtractorService.SearchHit(name, artists.toString(),
+                            "spotify:" + id + "|" + name + " " + artists, "", dur));
+                }
+                return hits;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException("Spotify 專輯讀取失敗：" + e.getMessage(), e); }
         });
     }
 

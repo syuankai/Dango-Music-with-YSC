@@ -259,7 +259,7 @@ object ListenParty {
                 transport = net
                 if (isAbandoned(room.asJsonObject)) return@execute fail("房间 $c 已经没人了")
                 val protocol = room.asJsonObject.get("protocol")?.asInt ?: 1
-                if (protocol !in 1..3) return@execute fail("This room requires a newer DangoMusic version.")
+                if (protocol !in 1..3) return@execute fail("This room requires a newer miusplayer version.")
                 val me = JsonObject().apply {
                     addProperty("name", myName())
                     add("lastSeen", sv())

@@ -189,36 +189,8 @@ object LyricsProvider {
      * 按网易云歌曲 ID 取歌词。优先拿逐字歌词（yrc，每个字都有时间，文闪用），
      * 拿不到再用普通 LRC。
      */
-    fun neteaseLyricById(id: Long): Lyrics? {
-        var lrcText: String? = null
-        var yrcText: String? = null
-        var transText: String? = null
-        val urls = listOf(
-            "https://music.163.com/api/song/lyric/v1?id=$id&cp=false&lv=0&kv=0&tv=0&rv=0&yv=0&ytv=0&yrv=0",
-            "https://music.163.com/api/song/lyric?id=$id&lv=-1&kv=-1&tv=-1&yv=-1",
-        )
-        for (url in urls) {
-            if (lrcText != null && yrcText != null) break
-            try {
-                val body = httpGet(url, referer = "https://music.163.com/") ?: continue
-                val root = JsonParser().parse(body)
-                if (!root.isJsonObject) continue
-                val o = root.asJsonObject
-                if (lrcText == null) lrcText = lyricField(o, "lrc")
-                if (yrcText == null) yrcText = lyricField(o, "yrc")
-                if (transText == null) transText = lyricField(o, "tlyric")
-            } catch (e: Exception) {
-                DangoLogger.warn("NetEase lyric request failed: {}", e.toString())
-            }
-        }
-        val trans = transText?.let { parseLrc(it) } ?: emptyList()
-        yrcText?.let { y ->
-            val lines = repairYrc(parseYrc(y), lrcText?.let { parseLrc(it) } ?: emptyList())
-            if (lines.isNotEmpty()) return Lyrics(withTranslation(lines, trans), "NetEase")
-        }
-        val lines = lrcText?.let { parseLrc(it) } ?: return null
-        return if (lines.isEmpty()) null else Lyrics(withTranslation(lines, trans), "NetEase")
-    }
+    /** Removed: NetEase lyrics replaced by LRCLIB (see MiusSources). */
+    fun neteaseLyricById(id: Long): Lyrics? = null
 
     /**
      * 网易云有的歌逐字歌词后半截是坏的：从某一句开始时间整体往后跑偏，一个字能占十几秒，

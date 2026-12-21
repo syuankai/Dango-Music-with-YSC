@@ -30,7 +30,7 @@ object UpdateChecker {
     /** 有更新时给界面用：新版本号、适合当前游戏版本的 jar 的下载地址（找不到就是发布页） */
     class Info(val version: String, val download: String)
 
-    const val GITHUB_LATEST = "https://api.github.com/repos/Sorihiko/DangoMusic/releases/latest"
+    const val GITHUB_LATEST = "https://example.com/miusplayer-updates.json" // placeholder: update check disabled
     private const val CACHE_MS = 12 * 60 * 60_000L
     /** 进游戏后等多久再查（客户端 tick，20 个一秒），别和启动时的加载抢网络 */
     private const val START_DELAY_TICKS = 200
@@ -67,6 +67,8 @@ object UpdateChecker {
 
     /** 每个客户端 tick 调一次；设置开着时，启动约 10 秒后在后台查一次 */
     fun tick(enabled: Boolean) {
+        // Disabled: placeholder URL only, never contacts DangoMusic servers.
+        return
         if (!enabled || started.get()) return
         if (++ticks < START_DELAY_TICKS) return
         if (!started.compareAndSet(false, true)) return
@@ -87,17 +89,17 @@ object UpdateChecker {
         val release = if (cache != null && now - cache.first < CACHE_MS) {
             cache.second
         } else {
-            fetchLatest(FirebaseConfig.RELAY_URL, GITHUB_LATEST)?.also { writeCache(now, it) } ?: cache?.second
+            fetchLatest("", GITHUB_LATEST)?.also { writeCache(now, it) } ?: cache?.second
         } ?: return
         available = infoFor(release, current, target)
-        available?.let { DangoLogger.info("Dango Music {} is available (this is {})", it.version, current) }
+        available?.let { DangoLogger.info("miusplayer {} is available (this is {})", it.version, current) }
     }
 
     /** 有比 [current] 新的正式版就返回提醒信息 */
     @JvmStatic
     fun infoFor(release: Release, current: String, target: String): Info? {
         if (release.version.isEmpty() || compareVersions(release.version, current) <= 0) return null
-        val jar = "DangoMusic-" + release.version + "+" + target + ".jar"
+        val jar = "miusplayer-" + release.version + "+" + target + ".jar"
         val download = release.assets.firstOrNull { it.first == jar }?.second ?: release.page
         return Info(release.version, download)
     }
@@ -186,7 +188,7 @@ object UpdateChecker {
             c.connectTimeout = 5000
             c.readTimeout = 10000
             c.setRequestProperty("Accept", "application/json")
-            c.setRequestProperty("User-Agent", "DangoMusic/" + currentVersion.ifEmpty { "dev" })
+            c.setRequestProperty("User-Agent", "miusplayer/" + currentVersion.ifEmpty { "dev" })
             if (c.responseCode != 200) return null
             val out = ByteArrayOutputStream()
             c.inputStream.use { input ->

@@ -130,8 +130,7 @@ internal object Library {
                 playlists = result
                 playlistsLoading = false
                 status = if (error.isNotEmpty()) error else if (request.api.libraryWarning.isNotEmpty()) request.api.libraryWarning
-                    else if (request.api.source != MusicSource.YOUTUBE) ""
-                    else if (result.isEmpty()) "没有读到歌单（检查网络或登录）" else ""
+else ""
             }
         }
     }
@@ -227,9 +226,7 @@ internal object Library {
         worker.execute {
             var error = ""
             val result = try {
-                request.api.search(q).also {
-                    if (request.api.source == MusicSource.YOUTUBE) error = NeteaseApi.lastSearchError
-                }
+request.api.search(q)
             } catch (e: Exception) {
                 // 把失败原因记到日志里
                 me.sorihiko.dango.DangoLogger.warn("{} search failed: {}", request.api.source.key, e.toString())

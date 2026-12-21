@@ -361,7 +361,7 @@ class DynamicIslandModule : Module() {
         bars(ctx, b.right - 12f - 14f, b.y + 22f, playing, 11f)
     }
 
-    private fun updateTitle() = I18n.text("Dango Music update: ") + (UpdateChecker.available?.version ?: "")
+    private fun updateTitle() = I18n.text("miusplayer update: ") + (UpdateChecker.available?.version ?: "")
 
     private fun drawUpdate(ctx: GuiCanvas, b: LayoutBounds) {
         ctx.drawShape(LayoutBounds(b.x + 16f, b.y + 22f, 8f, 8f), ShapeStyle(Theme.ACCENT, 4f))

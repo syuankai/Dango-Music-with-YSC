@@ -178,9 +178,6 @@ Failed to join room: %s	加入失敗（%s）
 Failed to change the setting: %s	設定失敗（%s）
 Couldn't send your action to the host: %s	操作沒發出去（%s）
 Reset	重置
-NetEase	YouTube
-QQ Music	Spotify
-Kugou	SoundCloud
 Music source	音樂來源
 Select a music provider	選擇音樂平臺
 Source unavailable. Please retry.	音樂來源暫時不可用，請重試。

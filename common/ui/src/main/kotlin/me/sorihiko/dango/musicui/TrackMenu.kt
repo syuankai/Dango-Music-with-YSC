@@ -98,9 +98,10 @@ internal class TrackMenu(private val ui: Ui) {
     private fun linkOf(t: NeteaseTrack): String? {
         if (t.cloud || t.nativeId.startsWith(SystemMedia.PLACEHOLDER_PREFIX)) return null
         return when (t.source) {
-            MusicSource.YOUTUBE -> if (t.id > 0) "https://music.163.com/song?id=${t.id}" else null
-            MusicSource.SPOTIFY -> if (t.nativeId.matches(Regex("[A-Za-z0-9]{1,64}"))) "https://y.qq.com/n/ryqq/songDetail/${t.nativeId}" else null
-            else -> null
+            MusicSource.YOUTUBE, MusicSource.SOUNDCLOUD ->
+                t.nativeId.takeIf { it.startsWith("http") }
+            MusicSource.SPOTIFY ->
+                "https://open.spotify.com/search/" + java.net.URLEncoder.encode(t.name + " " + t.artists.joinToString(" "), "UTF-8")
         }
     }
 

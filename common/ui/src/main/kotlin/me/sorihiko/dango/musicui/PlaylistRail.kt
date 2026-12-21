@@ -146,12 +146,13 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         if (list.isEmpty()) {
             // 提示写在云盘那一行的下面，不和它叠在一起
             val my = area.y + (if (cloud != null) rowH else 0f)
-            val loggedIn = if (source == MusicSource.YOUTUBE) NeteaseApi.loggedIn else NativeAccounts.get(source) != null
+            val loggedIn = source != MusicSource.SPOTIFY || dev.newpipemusic.extractor.SpotifyAccount.isLoggedIn()
             val loading = if (tab == 2) Library.albumsLoading else Library.playlistsLoading
             val msg = when {
                 tab == 2 && !MusicSources.api(source).hasSavedAlbums -> I18n.text("Saved albums aren't available for this source")
                 loading -> I18n.text("Loading...")
-                !loggedIn -> I18n.text("Log in to see your playlists")
+                !loggedIn -> I18n.text("Log in to Spotify to see your playlists")
+                source != MusicSource.SPOTIFY && all.isEmpty() -> I18n.text("Playlists are on Spotify; use Recommend / Charts here")
                 tab == 2 && Library.albumsFailed -> I18n.text("Could not read your saved albums. Please retry.")
                 key.isNotEmpty() -> I18n.text(if (tab == 2) "No albums" else "No playlists")
                 tab == 2 -> I18n.text("No saved albums")
