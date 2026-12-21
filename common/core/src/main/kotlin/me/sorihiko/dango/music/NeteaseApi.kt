@@ -22,6 +22,9 @@ object NeteaseApi {
     fun saveCookie(cookie: String) {}
     fun logout() { loggedIn = false; nickname = ""; avatarUrl = ""; userId = 0 }
     fun request(path: String): String = ""
+    fun request(url: String, accept: String): ByteArray? =
+        me.sorihiko.dango.music.SourceHttp.bytes(url, "")
+    fun personalFm(): List<NeteaseTrack> = emptyList()
 }
 
 class NeteasePlaylist(
