@@ -45,6 +45,8 @@ subprojects {
         // 游戏本身带了这两个库（1.8.9 起每个版本都有），不打进 jar
         "compileOnly"("com.google.code.gson:gson:2.2.4")
         "compileOnly"("org.apache.logging.log4j:log4j-api:2.0-beta9")
-        "implementation"("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
+        "implementation"("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2") {
+            exclude(group = "org.jetbrains.kotlin")
+        }
     }
 }
