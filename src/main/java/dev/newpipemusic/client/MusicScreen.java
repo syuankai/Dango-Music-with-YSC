@@ -91,6 +91,21 @@ public class MusicScreen extends Screen {
         openedAt = System.currentTimeMillis();
         int cx = width / 2;
         int top = panelY();
+        // Top bar: tabs left, Spotify account right (reference layout)
+        addRenderableWidget(Button.builder(Component.literal("播放器"), b -> {
+                    settingsMode = false; rebuildWidgets();
+                }).bounds(16, 10, 72, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("播放清單"), b ->
+                        Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
+                .bounds(92, 10, 84, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("設定"), b -> {
+                    settingsMode = true; rebuildWidgets();
+                }).bounds(180, 10, 64, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("🟢 Spotify"), b ->
+                        MusicPlayer.get().reportStatus(
+                                dev.newpipemusic.extractor.SpotifyAccount.reload()
+                                        + "（/music spotify login 登入）"))
+                .bounds(width - 116, 10, 100, 20).build());
         if (settingsMode) {
             initSettings(cx, top);
             return;
@@ -366,8 +381,10 @@ public class MusicScreen extends Screen {
         if (width >= 700 && !settingsMode) {
             int sideW = 200;
             UiStyle.roundedPanel(graphics, 12, 12, sideW, height - 24, 14, eased);
-            graphics.drawString(font, "📋 播放清單", 24, 24, 0xFFFFFFFF, false);
-            var titles = player.queueTitles();
+            graphics.drawString(font, "♪ 正在播放", 24, 24, 0xFFFFFFFF, false);
+            var titles = new java.util.ArrayList<String>();
+            if (!player.nowPlaying().isEmpty()) titles.add("▶ " + player.nowPlaying());
+            titles.addAll(player.queueTitles());
             int rows = Math.min(titles.size(), (height - 90) / 18);
             for (int i = 0; i < rows; i++) {
                 String label = (i + 1) + ". " + titles.get(i);
@@ -378,6 +395,8 @@ public class MusicScreen extends Screen {
                 graphics.drawString(font, "（清單是空的）", 24, 44, 0xFF7A8A80, false);
             }
             graphics.drawString(font, "共 " + titles.size() + " 首", 24, height - 36, 0xFF7A8A80, false);
+            String fmt = player.currentFormatInfo();
+            if (!fmt.isEmpty()) graphics.drawString(font, "解碼 " + fmt, 24, height - 52, 0xFF7A8A80, false);
         }
 
         // Cover art (16:9) or placeholder
@@ -439,6 +458,13 @@ public class MusicScreen extends Screen {
                     cx, top + 300 - shrink(), 0xCCCCCC);
         }
 
+        // Bottom player bar (modern layout, our own styling)
+        UiStyle.roundedPanel(graphics, 12, height - 64, width - 24, 52, 16, eased);
+        String fmt = player.currentFormatInfo();
+        if (!fmt.isEmpty()) {
+            graphics.drawString(font, "解碼 " + fmt, width - 12 - font.width("解碼 " + fmt) - 8,
+                    height - 34, 0xFF9FB8A8, false);
+        }
         super.render(graphics, mouseX, mouseY - slide, partialTick);
         pose.popPose();
       } catch (Throwable e) {

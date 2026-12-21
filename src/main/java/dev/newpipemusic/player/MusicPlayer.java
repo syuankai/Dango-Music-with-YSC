@@ -42,6 +42,8 @@ public final class MusicPlayer {
     private final java.util.Map<String, String> coverOverrides =
             new java.util.concurrent.ConcurrentHashMap<>();
     private volatile String pendingCover = "";
+    private volatile ExtractorService.ResolvedTrack currentTrack;
+    private volatile long pausedPositionMs = -1;
     private volatile String currentStreamUrl = "";
     private volatile String currentFormatInfo = "";
     private volatile String statusMessage = "";
@@ -179,6 +181,7 @@ public final class MusicPlayer {
     }
 
     private void fetchLyrics(ExtractorService.ResolvedTrack track) {
+        currentTrack = track;
         currentSourceUrl = track.sourceUrl() == null ? "" : track.sourceUrl();
         String spotifyCover = !pendingCover.isBlank() ? pendingCover
                 : coverOverrides.get(track.title() + " - " + track.uploader());
@@ -459,6 +462,10 @@ public final class MusicPlayer {
     }
 
     private void loadStream(ExtractorService.ResolvedTrack track, int attempt) {
+        loadStream(track, attempt, -1);
+    }
+
+    private void loadStream(ExtractorService.ResolvedTrack track, int attempt, long seekMs) {
         String url = attempt == 0 ? track.streamUrl()
                 : track.fallbackUrls().get(attempt - 1);
         currentStreamUrl = url;
@@ -467,6 +474,7 @@ public final class MusicPlayer {
             public void trackLoaded(AudioTrack audioTrack) {
                 reResolved.remove(track.sourceUrl());
                 recordHistory(track);
+                if (seekMs > 0 && audioTrack.isSeekable()) audioTrack.setPosition(seekMs);
                 player.playTrack(audioTrack);
                 player.setPaused(false);
                 prefetchNext();
@@ -526,13 +534,15 @@ public final class MusicPlayer {
     }
 
     public long positionMs() {
+        if (pausedPositionMs >= 0) return pausedPositionMs;
         var track = player.getPlayingTrack();
         return track == null ? 0 : track.getPosition();
     }
 
     public long durationMs() {
         var track = player.getPlayingTrack();
-        return track == null ? 0 : track.getDuration();
+        if (track != null) return track.getDuration();
+        return currentTrack == null ? 0 : currentTrack.durationSeconds() * 1000;
     }
 
     public void seekBy(long deltaMs) {
@@ -542,14 +552,27 @@ public final class MusicPlayer {
         }
     }
 
+    /**
+     * Pause by stopping the sound line only (reference principle):
+     * decoder/output naturally blocks, resume is instant, no reload/seek,
+     * no buffered-audio distortion.
+     */
     public void togglePause() {
-        if (player.getPlayingTrack() == null) {
-            return;
+        var track = player.getPlayingTrack();
+        if (track == null) return;
+        boolean pause = !player.isPaused();
+        player.setPaused(pause);
+        SourceDataLine current = line;
+        if (current != null) {
+            if (pause) current.stop();
+            else current.start();
         }
-        player.setPaused(!player.isPaused());
-        if (player.isPaused()) flushLine();
-        statusMessage = player.isPaused() ? "已暫停" : "播放中";
+        pausedPositionMs = pause ? track.getPosition() : -1;
+        state.set(pause ? State.PAUSED : State.PLAYING);
+        statusMessage = pause ? "已暫停" : "播放中";
     }
+
+    public boolean isHardPaused() { return player.isPaused(); }
 
     /** Drop already-buffered audio so pause/volume/stop feel instant. */
     private void flushLine() {

@@ -63,68 +63,15 @@ public final class ClientEvents {
                         mc.execute(() -> mc.setScreen(new MusicScreen()));
                         return 1;
                     }))
-                    .then(Commands.literal("play")
-                            .then(Commands.argument("query", StringArgumentType.greedyString())
-                                    .executes(ctx -> {
-                                        String query = StringArgumentType.getString(ctx, "query");
-                                        MusicPlayer.get().play(query);
-                                        ctx.getSource().sendSuccess(() -> Component.translatable(
-                                                "command.newpipemusic.resolving", query), false);
-                                        return 1;
-                                    })))
-                    .then(Commands.literal("pause").executes(ctx -> {
-                        MusicPlayer.get().togglePause();
-                        return 1;
-                    }))
-                    .then(Commands.literal("stop").executes(ctx -> {
-                        MusicPlayer.get().stop();
-                        return 1;
-                    }))
-                    .then(Commands.literal("add")
-                            .then(Commands.argument("query", StringArgumentType.greedyString())
-                                    .executes(ctx -> {
-                                        MusicPlayer.get().enqueue(
-                                                StringArgumentType.getString(ctx, "query"));
-                                        return 1;
-                                    })))
-                    .then(Commands.literal("playlist")
-                            .then(Commands.argument("url", StringArgumentType.greedyString())
-                                    .executes(ctx -> {
-                                        MusicPlayer.get().enqueuePlaylist(
-                                                StringArgumentType.getString(ctx, "url"));
-                                        return 1;
-                                    })))
-                    .then(Commands.literal("next").executes(ctx -> {
-                        MusicPlayer.get().skip();
-                        return 1;
-                    }))
-                    .then(Commands.literal("queue").executes(ctx -> {
-                        var titles = MusicPlayer.get().queueTitles();
-                        ctx.getSource().sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                                titles.isEmpty() ? "播放清單是空的"
-                                        : "播放清單：" + String.join(" | ", titles)));
-                        return 1;
-                    }))
-                    .then(Commands.literal("clear").executes(ctx -> {
-                        MusicPlayer.get().clearQueue();
-                        return 1;
-                    }))
-                    .then(Commands.literal("seek")
-                            .then(Commands.argument("seconds", IntegerArgumentType.integer(-3600, 3600))
-                                    .executes(ctx -> {
-                                        MusicPlayer.get().seekBy(
-                                                IntegerArgumentType.getInteger(ctx, "seconds") * 1000L);
-                                        return 1;
-                                    })))
                     .then(Commands.literal("spotify")
                             .then(Commands.literal("login").executes(ctx -> {
                                 String url = dev.newpipemusic.extractor.SpotifyAccount.authorizeUrl();
                                 ctx.getSource().sendSystemMessage(Component.literal(
                                         url.isEmpty()
                                                 ? dev.newpipemusic.extractor.SpotifyAccount.reload()
-                                                : "在瀏覽器開啟並授權，然後把跳轉網址裡的 code 貼回來："
+                                                : "在瀏覽器開啟並授權，然後把跳轉網址貼回來："
                                                         + "\n" + url
-                                                        + "\n/music spotify code <code>"));
+                                                        + "\n/music spotify code <貼上整個網址>"));
                                 return 1;
                             }))
                             .then(Commands.literal("code")
@@ -145,16 +92,7 @@ public final class ClientEvents {
                                 ctx.getSource().sendSystemMessage(Component.literal(
                                         dev.newpipemusic.extractor.SpotifyAccount.reload()));
                                 return 1;
-                            })))
-                    .then(Commands.literal("volume")
-                            .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
-                                    .executes(ctx -> {
-                                        int value = IntegerArgumentType.getInteger(ctx, "value");
-                                        MusicPlayer.get().setVolume(value);
-                                        ctx.getSource().sendSuccess(() -> Component.translatable(
-                                                "screen.newpipemusic.volume", value), false);
-                                        return 1;
-                                    }))));
+                            }))));
         }
     }
 }
