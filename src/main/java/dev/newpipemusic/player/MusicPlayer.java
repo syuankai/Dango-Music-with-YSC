@@ -140,6 +140,10 @@ public final class MusicPlayer {
 
     /** Resolve (search or URL) then stream. Safe to call from the client thread. */
     public void play(String rawInput) {
+        if (rawInput != null && rawInput.contains("open.spotify.com/playlist/")) {
+            enqueueSpotifyPlaylist(rawInput.trim());
+            return;
+        }
         if (ExtractorService.looksLikePlaylist(rawInput)) {
             if (rawInput.contains("list=RD")) {
                 statusMessage = "這是 YouTube Mix（RD 清單），無法匯入，改播單首";
@@ -218,6 +222,10 @@ public final class MusicPlayer {
 
     /** Resolve and append to the playlist; starts playing if idle. */
     public void enqueue(String rawInput) {
+        if (rawInput != null && rawInput.contains("open.spotify.com/playlist/")) {
+            enqueueSpotifyPlaylist(rawInput.trim());
+            return;
+        }
         if (ExtractorService.looksLikePlaylist(rawInput)) { enqueuePlaylist(rawInput); return; }
         String input = ExtractorService.normalizeYouTubeUrl(rawInput);
         statusMessage = "加入清單解析中：" + input;
@@ -475,6 +483,51 @@ public final class MusicPlayer {
                     })
                     .exceptionally(e -> null);
         }
+    }
+
+    /** BETA: import a Spotify playlist as YouTube searches. */
+    public void enqueueSpotifyPlaylist(String url) {
+        statusMessage = "讀取 Spotify 播放清單中…";
+        ExtractorService.spotifyPlaylist(url).whenComplete((hits, error) -> {
+            if (error != null) { fail(rootMessage(error)); return; }
+            restoreQueueOnce();
+            for (var hit : hits) {
+                queue.addLast(new Queued(hit.title() + " - " + hit.uploader(), hit.url(), null));
+            }
+            saveQueue();
+            statusMessage = "已匯入 Spotify 清單 " + hits.size() + " 首，清單共 " + queue.size() + " 首";
+            if (player.getPlayingTrack() == null) playNext();
+        });
+    }
+
+    /** BETA: sync all Spotify account playlists into the queue (YouTube playback). */
+    public void syncSpotifyPlaylists() {
+        statusMessage = "同步 Spotify 播放清單中…";
+        dev.newpipemusic.extractor.SpotifyAccount.myPlaylists().whenComplete((playlists, error) -> {
+            if (error != null) { fail(rootMessage(error)); return; }
+            statusMessage = "找到 " + playlists.size() + " 個 Spotify 清單，匯入曲目中…";
+            for (var playlist : playlists) {
+                dev.newpipemusic.extractor.SpotifyAccount.playlistTracks(playlist.url())
+                        .whenComplete((tracks, err) -> {
+                            if (err != null) { fail(rootMessage(err)); return; }
+                            restoreQueueOnce();
+                            java.util.Set<String> existing = new java.util.HashSet<>();
+                            for (Queued q : queue) existing.add(q.sourceUrl());
+                            int added = 0;
+                            for (var track : tracks) {
+                                if (existing.add(track.url())) {
+                                    queue.addLast(new Queued(
+                                            track.title() + " - " + track.uploader(), track.url(), null));
+                                    added++;
+                                }
+                            }
+                            saveQueue();
+                            statusMessage = "已同步 Spotify 清單「" + playlist.title()
+                                    + "」新增 " + added + " 首，清單共 " + queue.size() + " 首";
+                            if (player.getPlayingTrack() == null) playNext();
+                        });
+            }
+        });
     }
 
     public void skip() { playNext(); }

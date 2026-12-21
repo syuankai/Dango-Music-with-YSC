@@ -84,3 +84,31 @@ src/main/java/dev/newpipemusic/
 └── player/
     └── MusicPlayer.java          # Lavaplayer 解碼 + Java Sound 輸出 + 播放清單佇列/存檔
 ```
+
+## Beta：Spotify 帳號同步（bv 分支）
+
+Spotube 式做法：Spotify 只提供曲目資訊（歌名＋藝人），實際播放去 YouTube 找。
+每位使用者需要自備 Spotify 開發者 app 的 Client ID（Spotify API 限制，
+與 Spotube 相同做法；不需要 Client Secret，本模組用 PKCE 流程）。
+
+### 設定步驟
+
+1. 到 [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) 建立一個 app
+2. 在 app 的 Settings 裡，Redirect URIs 新增：`http://127.0.0.1:43821/callback`
+3. 複製 Client ID，寫進 `config/newpipemusic-spotify.txt`（一行）：
+   ```
+   client_id=你的ClientID
+   ```
+4. 進遊戲輸入 `/music spotify login`，複製聊天欄的登入網址到瀏覽器授權
+5. 瀏覽器跳轉到 `127.0.0.1:43821/callback?code=...`（頁面打不開是正常的），
+   把整個網址複製，貼回遊戲：`/music spotify code <貼上整個網址>`
+6. 看到「Spotify 登入成功」後，按設定頁「🟢 同步 Spotify」
+   或輸入 `/music spotify sync`，帳號裡所有播放清單的曲目會匯入播放佇列
+
+Token 只存在本機 `config/newpipemusic-spotify.txt`，不會上傳或寫進日誌。
+`/music spotify status` 可查看目前登入狀態。
+
+### 其他 Beta 功能
+
+- **SoundCloud**：貼 soundcloud.com 連結直接播；輸入 `sc:關鍵字` 搜尋
+- **Spotify 連結**：貼單曲連結自動找 YouTube 對應版本；貼播放清單整份匯入

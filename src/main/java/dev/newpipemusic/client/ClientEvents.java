@@ -116,6 +116,36 @@ public final class ClientEvents {
                                                 IntegerArgumentType.getInteger(ctx, "seconds") * 1000L);
                                         return 1;
                                     })))
+                    .then(Commands.literal("spotify")
+                            .then(Commands.literal("login").executes(ctx -> {
+                                String url = dev.newpipemusic.extractor.SpotifyAccount.authorizeUrl();
+                                ctx.getSource().sendSystemMessage(Component.literal(
+                                        url.isEmpty()
+                                                ? dev.newpipemusic.extractor.SpotifyAccount.reload()
+                                                : "在瀏覽器開啟並授權，然後把跳轉網址裡的 code 貼回來："
+                                                        + "\n" + url
+                                                        + "\n/music spotify code <code>"));
+                                return 1;
+                            }))
+                            .then(Commands.literal("code")
+                                    .then(Commands.argument("code", StringArgumentType.greedyString())
+                                            .executes(ctx -> {
+                                                dev.newpipemusic.extractor.SpotifyAccount
+                                                        .exchangeCode(StringArgumentType.getString(ctx, "code"))
+                                                        .whenComplete((msg, err) ->
+                                                                MusicPlayer.get().reportStatus(
+                                                                        err == null ? msg : "Spotify 登入失敗"));
+                                                return 1;
+                                            })))
+                            .then(Commands.literal("sync").executes(ctx -> {
+                                MusicPlayer.get().syncSpotifyPlaylists();
+                                return 1;
+                            }))
+                            .then(Commands.literal("status").executes(ctx -> {
+                                ctx.getSource().sendSystemMessage(Component.literal(
+                                        dev.newpipemusic.extractor.SpotifyAccount.reload()));
+                                return 1;
+                            })))
                     .then(Commands.literal("volume")
                             .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
                                     .executes(ctx -> {

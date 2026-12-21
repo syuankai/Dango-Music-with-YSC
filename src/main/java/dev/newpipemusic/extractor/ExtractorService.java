@@ -67,8 +67,7 @@ public final class ExtractorService {
         String s = input.trim().toLowerCase(Locale.ROOT);
         return s.startsWith("http://") || s.startsWith("https://")
                 || s.contains("youtube.com/") || s.contains("youtu.be/")
-                || s.contains("soundcloud.com/") || s.contains("on.soundcloud.com/")
-                || s.contains("bandcamp.com/");
+                || s.contains("soundcloud.com/") || s.contains("bandcamp.com/");
     }
 
     /** Resolve a page URL (YouTube/SoundCloud/Bandcamp/PeerTube/MediaCCC) to an audio stream. */
@@ -197,6 +196,12 @@ public final class ExtractorService {
     }
 
     public static CompletableFuture<ResolvedTrack> resolve(String input) {
+        if (input != null && input.contains("open.spotify.com/track/")) {
+            return spotifyTrack(input.trim());
+        }
+        if (input != null && input.trim().toLowerCase().startsWith("sc:")) {
+            return soundCloudSearch(input.trim().substring(3).trim());
+        }
         String normalized = normalizeYouTubeUrl(input);
         Cached hit = CACHE.get(normalized);
         if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_MS) {
@@ -223,6 +228,76 @@ public final class ExtractorService {
         return input.trim();
     }
 
+    /** BETA: Spotify track -> oEmbed title -> YouTube search resolve. */
+    public static CompletableFuture<ResolvedTrack> spotifyTrack(String url) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                String title = spotifyTitle(url);
+                return searchAndResolve(title).join();
+            } catch (Exception e) {
+                throw new RuntimeException("Spotify 曲目解析失敗：" + friendly(e), e);
+            }
+        }, EXECUTOR);
+    }
+
+    /** BETA: Spotify playlist -> track titles via embed page -> search hits. */
+    public static CompletableFuture<java.util.List<SearchHit>> spotifyPlaylist(String url) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                String id = url.replaceAll(".*/playlist/([A-Za-z0-9]+).*", "$1");
+                String html = httpGet("https://open.spotify.com/embed/playlist/" + id);
+                java.util.List<SearchHit> hits = new java.util.ArrayList<>();
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("\"name\":\"([^\"]+)\",\"artists\":\\[\\{\"name\":\"([^\"]+)\"")
+                        .matcher(html);
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                while (m.find() && hits.size() < 50) {
+                    String query = m.group(1) + " " + m.group(2);
+                    if (seen.add(query)) hits.add(new SearchHit(m.group(1), m.group(2), query));
+                }
+                if (hits.isEmpty()) throw new RuntimeException("Spotify 播放清單讀取不到曲目");
+                return hits;
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException(friendly(e), e); }
+        }, EXECUTOR);
+    }
+
+    private static String spotifyTitle(String url) throws Exception {
+        String json = httpGet("https://open.spotify.com/oembed?url="
+                + java.net.URLEncoder.encode(url, java.nio.charset.StandardCharsets.UTF_8));
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"title\":\"([^\"]+)\"").matcher(json);
+        if (!m.find()) throw new RuntimeException("Spotify oEmbed 無標題");
+        return m.group(1);
+    }
+
+    private static String httpGet(String url) throws Exception {
+        var client = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+        var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                .header("User-Agent", "Mozilla/5.0").GET().build();
+        return client.send(request,
+                java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    /** BETA: SoundCloud search (prefix input with sc:). */
+    public static CompletableFuture<ResolvedTrack> soundCloudSearch(String query) {
+        return CompletableFuture.supplyAsync(() -> {
+            ensureInit();
+            try {
+                SearchInfo search = SearchInfo.getInfo(ServiceList.SoundCloud,
+                        ServiceList.SoundCloud.getSearchQHFactory().fromQuery(query));
+                for (InfoItem item : search.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem stream) {
+                        return pickAudio(StreamInfo.getInfo(stream.getUrl()));
+                    }
+                }
+                throw new RuntimeException("SoundCloud 找不到：" + query);
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new RuntimeException(friendly(e), e); }
+        }, EXECUTOR);
+    }
+
     private static ResolvedTrack pickAudio(StreamInfo info) {
         List<AudioStream> streams = info.getAudioStreams();
         if (streams == null || streams.isEmpty()) {
@@ -234,13 +309,6 @@ public final class ExtractorService {
                         || s.getDeliveryMethod() == null)
                 .sorted(Comparator.comparingInt(ExtractorService::score).reversed())
                 .toList();
-        if (ranked.isEmpty()) {
-            // SoundCloud frequently only exposes HLS; Lavaplayer can stream it.
-            ranked = streams.stream()
-                    .filter(s -> s.getUrl() != null && !s.getUrl().isBlank() && s.isUrl())
-                    .sorted(Comparator.comparingInt(ExtractorService::score).reversed())
-                    .toList();
-        }
         if (ranked.isEmpty()) throw new RuntimeException("沒有可用的音訊串流網址");
         AudioStream best = ranked.get(0);
         // Fallbacks: other formats first (a format that fails usually fails
@@ -262,7 +330,9 @@ public final class ExtractorService {
         return new ResolvedTrack(info.getName(), info.getUploaderName(), info.getDuration(),
                 best.getUrl(), format == null ? "?" : format.name,
                 best.getAverageBitrate() > 0 ? best.getAverageBitrate() : best.getBitrate(),
-                normalizeYouTubeUrl(info.getUrl()), pickThumbnail(info), fallbacks);
+                info.getUrl() != null && info.getUrl().contains("youtube")
+                        ? normalizeYouTubeUrl(info.getUrl()) : String.valueOf(info.getUrl()),
+                pickThumbnail(info), fallbacks);
     }
 
     private static String pickThumbnail(StreamInfo info) {

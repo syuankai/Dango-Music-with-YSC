@@ -126,10 +126,17 @@ public class MusicScreen extends Screen {
                 updateMessage();
             }
         });
+        addRenderableWidget(Button.builder(Component.literal("👤 Spotify 帳號"), b ->
+                        MusicPlayer.get().reportStatus(
+                                dev.newpipemusic.extractor.SpotifyAccount.reload()))
+                .bounds(cx - 210, top + 276, 208, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("🟢 同步 Spotify 清單"), b ->
+                        MusicPlayer.get().syncSpotifyPlaylists())
+                .bounds(cx + 2, top + 276, 208, 20).build());
         addRenderableWidget(Button.builder(Component.literal("← 返回"), b -> {
                     settingsMode = false;
                     rebuildWidgets();
-                }).bounds(cx - 210, top + 276, 420, 20).build());
+                }).bounds(cx - 210, top + 300, 420, 20).build());
     }
 
     /** Hardware decode / GPU info box in the settings submenu. */
