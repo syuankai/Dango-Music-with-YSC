@@ -21,7 +21,7 @@ plugins {
 
 // 版本号统一写在根目录的 version.properties
 val modVersion: String = Properties().apply {
-    rootDir.resolve("../version.properties").inputStream().use { load(it) }
+    rootDir.resolve("version.properties").inputStream().use { load(it) }
 }.getProperty("version")
 
 subprojects {
