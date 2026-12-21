@@ -19,7 +19,8 @@ internal object SourceHttp {
         return JsonParser().parse(json).asJsonObject
     }
 
-    fun bytes(url: String, referer: String, maxBytes: Int = 64 * 1024 * 1024, accept: String? = null): ByteArray? {
+    fun bytes(url: String, referer: String, maxBytes: Int = 64 * 1024 * 1024, accept: String? = null, onProgress: (() -> Unit)? = null): ByteArray? {
+        val deadline = System.currentTimeMillis() + 90_000
         var current = URL(url)
         repeat(6) {
             require(current.protocol == "https" || current.protocol == "http")
@@ -46,8 +47,12 @@ internal object SourceHttp {
                         val output = ByteArrayOutputStream()
                         val buffer = ByteArray(16384)
                         while (true) {
+                            // A trickling stream (a few bytes per read-timeout)
+                            // could otherwise hang the loader indefinitely.
+                            if (System.currentTimeMillis() > deadline) return null
                             val count = input.read(buffer)
                             if (count < 0) break
+                            onProgress?.invoke()
                             if (output.size() + count > maxBytes) return null
                             output.write(buffer, 0, count)
                         }

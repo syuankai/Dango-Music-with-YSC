@@ -74,12 +74,17 @@ class GameAudioOutput private constructor(
         var left = length - length % frameBytes
         while (left > 0) {
             // 切歌 / 拖进度时旧的解码线程还会写一下：已经关了就直接丢掉（和 Java Sound 一样）
-            if (closed) return
-            val n = minOf(left, pending.remaining())
-            pending.put(data, off, n)
-            off += n
-            left -= n
-            if (!pending.hasRemaining()) submit()
+            // pending 的 put 和 close() 的 memFree 必須互斥，否則 close 從別的執行緒
+            // 釋放緩衝時這裡還在寫，就是原生記憶體損壞（雜音/亂碼/崩潰）。
+            val full = synchronized(lock) {
+                if (closed) return
+                val n = minOf(left, pending.remaining())
+                pending.put(data, off, n)
+                off += n
+                left -= n
+                !pending.hasRemaining()
+            }
+            if (full) submit()
         }
     }
 
@@ -102,7 +107,11 @@ class GameAudioOutput private constructor(
     }
 
     private fun takeBuffer(): Int? {
+        // Bounded wait: if the source is paused/full and never drains (and
+        // nobody closes us), the decode thread used to spin here forever.
+        val deadline = System.currentTimeMillis() + 30_000
         while (true) {
+            if (System.currentTimeMillis() > deadline) return null
             synchronized(lock) {
                 if (closed) return null
                 checkContext()

@@ -102,8 +102,17 @@ class JavaSoundOutput(private val line: SourceDataLine) : AudioOutput {
     private fun writeAll(data: ByteArray, offset: Int, length: Int) {
         var off = offset
         var left = length
+        var pausedSince = 0L
         val frame = line.format.frameSize.coerceAtLeast(1)
         while (left > 0) {
+            // Paused mid-write with a full buffer: checkStall() deliberately
+            // never fires while stopped, so this loop used to park the decode
+            // thread indefinitely. Drop the rest of this chunk after 30 s;
+            // the decode loop's own pause-wait takes over from there.
+            if (!started) {
+                if (pausedSince == 0L) pausedSince = System.currentTimeMillis()
+                else if (System.currentTimeMillis() - pausedSince > 30_000) return
+            } else pausedSince = 0L
             if (!line.isOpen) return   // 被关掉了（切歌、停止）：和原来一样直接返回
             val room = line.available() / frame * frame
             if (room > 0) {

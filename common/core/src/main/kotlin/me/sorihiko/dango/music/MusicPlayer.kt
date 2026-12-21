@@ -48,7 +48,11 @@ object MusicPlayer {
             if (state == State.PLAYING) seekLocal(positionMs)
         }
 
-    private val loader = Executors.newSingleThreadExecutor { r -> Thread(r, "Dango-MusicLoader").apply { isDaemon = true } }
+    // Cached pool, not single-thread: one load stuck in resolve/download used to
+    // queue every later play behind it forever ("playback completely frozen").
+    // Stale loads are discarded by the generation check in load().
+    private val loader = Executors.newCachedThreadPool { r -> Thread(r, "Dango-MusicLoader").apply { isDaemon = true } }
+    private val closer = Executors.newSingleThreadExecutor { r -> Thread(r, "Dango-MusicCloser").apply { isDaemon = true } }
     private val radioWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "Dango-MusicRadio").apply { isDaemon = true } }
 
     /** 电台式的队列（私人 FM）：快放完时用它再要几首接在后面；普通歌单是 null */
@@ -58,6 +62,53 @@ object MusicPlayer {
 
     /** 每次换歌 / 拖动都 +1，旧的解码线程看到代数变了就自己退出 */
     @Volatile private var generation = 0
+
+    // Watchdog heartbeat: load/decode report progress; if the current
+    // generation makes no progress for too long (stuck resolve, stalled
+    // download, native decoder hang, output write never returning), fail()
+    // auto-skips instead of leaving playback frozen forever.
+    @Volatile private var progressGen = -1
+    @Volatile private var progressAt = 0L
+    @Volatile private var progressStage = ""
+
+    private fun progress(gen: Int, stage: String) {
+        if (gen != generation) return
+        progressGen = gen
+        progressStage = stage
+        progressAt = System.currentTimeMillis()
+    }
+
+    private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "Dango-MusicWatchdog").apply { isDaemon = true }
+    }.also { exec ->
+        exec.scheduleWithFixedDelay({
+            try {
+                val gen = generation
+                val st = state
+                if ((st == State.LOADING || st == State.PLAYING) && progressGen == gen && progressAt > 0) {
+                    val limit = when (progressStage) {
+                        "playing" -> 12_000L
+                        "decode-open" -> 30_000L
+                        else -> 45_000L   // resolve/download; download reports progress per chunk
+                    }
+                    val idle = System.currentTimeMillis() - progressAt
+                    if (idle > limit) {
+                        // Recheck under the lock: the user may have paused or
+                        // switched tracks between the check above and now.
+                        synchronized(this@MusicPlayer) {
+                            if (gen == generation && progressGen == gen &&
+                                (state == State.LOADING || state == State.PLAYING) &&
+                                System.currentTimeMillis() - progressAt > limit) {
+                                DangoLogger.warn("miusplayer watchdog: no progress for {} ms (stage={}, state={}, track={}), skipping",
+                                    idle, progressStage, state, current?.name ?: "?")
+                                fail(gen, "播放卡住了，自動跳下一首")
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+        }, 2, 2, java.util.concurrent.TimeUnit.SECONDS)
+    }
     @Volatile private var audio: ByteArray? = null
     @Volatile private var line: AudioOutput? = null
     @Volatile private var seekBaseMs = 0L
@@ -244,6 +295,7 @@ object MusicPlayer {
         state = State.LOADING
         message = "加载中…"
         playingQuality = ""
+        progress(gen, "load")
         loader.execute { load(gen, track) }
         if (radio != null && idx >= q.size - 2) extendRadio(null)
     }
@@ -308,6 +360,7 @@ object MusicPlayer {
         state = State.LOADING
         message = "加载中…"
         playingQuality = ""
+        progress(gen, "load")
         loader.execute { load(gen, track, startAt, paused) }
     }
 
@@ -330,6 +383,7 @@ object MusicPlayer {
         pausedAtMs = target
         state = if (play) State.PLAYING else State.PAUSED   // 解码线程据此决定声卡是开着还是停着
         val gen = ++generation
+        progress(gen, "decode-open")
         stopLine()
         startDecode(gen, bytes, target)
     }
@@ -415,6 +469,7 @@ object MusicPlayer {
         // 暂停时拖动：停在新位置，仍保持暂停
         if (state == State.PAUSED) pausedAtMs = target
         val gen = ++generation
+        progress(gen, "decode-open")
         stopLine()
         startDecode(gen, bytes, target)
     }
@@ -441,7 +496,8 @@ object MusicPlayer {
                 System.currentTimeMillis() - t0)
             if (gen != generation) return
             if (url == null) return fail(gen, "拿不到播放地址")
-            val bytes = SourceHttp.bytes(url.url, "")
+            progress(gen, "download")
+            val bytes = SourceHttp.bytes(url.url, "") { progress(gen, "download") }
             DangoLogger.info("miusplayer download: {} bytes ({} ms total)",
                 bytes?.size ?: -1, System.currentTimeMillis() - t0)
             if (gen != generation) return
@@ -647,6 +703,7 @@ object MusicPlayer {
         var finished = false
         var source: AudioDecoder? = null
         try {
+            progress(gen, "decode-open")
             DangoLogger.info("miusplayer decode start: {} bytes, startMs={}", bytes.size, startMs)
             val started = AudioDecoder.start(bytes, startMs) { gen == generation }
             DangoLogger.info("miusplayer decoder open: firstFrame={}", started.first?.let { "${it.rate}Hz/${it.channels}ch" } ?: "null")
@@ -769,6 +826,7 @@ object MusicPlayer {
                 }
                 try {
                     out.write(data, 0, data.size)
+                    progress(gen, "playing")
                 } catch (e: Throwable) {
                     if (!out.lost || gen != generation) throw e
                     // 游戏重启了声音系统：换一个新的输出，从这一块接着放（缓冲里没放完的零点几秒丢掉）
@@ -828,12 +886,14 @@ object MusicPlayer {
     private fun stopLine() {
         val l = line
         line = null
-        try {
-            l?.stop()
-            l?.flush()
-            l?.close()
-        } catch (_: Exception) {
-        }
+        if (l == null) return
+        // Called from @Synchronized entry points, often on the render thread.
+        // stop/flush are quick; close() on a wedged Java Sound line can block
+        // for a long time (device gone), which froze the whole game while
+        // holding the MusicPlayer lock. Close on a daemon thread instead.
+        try { l.stop() } catch (_: Exception) {}
+        try { l.flush() } catch (_: Exception) {}
+        closer.execute { try { l.close() } catch (_: Exception) {} }
     }
 
     const val OUTPUT_AUTO = 0

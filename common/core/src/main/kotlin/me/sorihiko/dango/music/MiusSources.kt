@@ -51,7 +51,11 @@ object MiusSources {
     private fun resolveUrl(track: NeteaseTrack): NeteaseApi.SongUrl? {
         val input = if (track.nativeId.startsWith("spotify:"))
             track.nativeId.substringAfter('|', track.name) else track.nativeId
-        val resolved = ExtractorService.resolve(input).get()
+        val resolved = try {
+            ExtractorService.resolve(input).get(30, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            throw SourceAccessException("解析播放地址逾時，換一首試試")
+        }
         if (resolved.durationSeconds() > 0) {
             track.durationMs = resolved.durationSeconds() * 1000
         }
@@ -66,7 +70,7 @@ object MiusSources {
         val lines = LyricsService.fetch(
             track.name, track.artists.firstOrNull() ?: "",
             if (track.durationMs > 0) track.durationMs / 1000 else 0,
-        ).get()
+        ).let { try { it.get(15, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) { emptyList() } }
         if (lines.isEmpty()) return null
         return Lyrics(lines.map { LyricLine(it.atMs(), it.text()) }, "LRCLIB")
     }
