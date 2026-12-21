@@ -15,7 +15,7 @@ import java.util.Properties
  */
 plugins {
     id("dev.architectury.loom") version "1.13-SNAPSHOT" apply false
-    kotlin("jvm") version "2.2.21" apply false
+    kotlin("jvm") version "2.5.0" apply false
     id("com.gradleup.shadow") version "9.2.2" apply false
 }
 

@@ -10,7 +10,7 @@ pluginManagement {
     val gradleVersion = org.gradle.util.GradleVersion.current()
     val kotlinVersion = when {
         gradleVersion >= org.gradle.util.GradleVersion.version("9.5") -> "2.3.21"   // modern26/（Java 25）
-        gradleVersion >= org.gradle.util.GradleVersion.version("9.0") -> "2.2.21"   // modern/
+        gradleVersion >= org.gradle.util.GradleVersion.version("9.0") -> "2.5.0"   // modern/
         else -> "2.0.21"                                                              // legacy/
     }
     plugins {
