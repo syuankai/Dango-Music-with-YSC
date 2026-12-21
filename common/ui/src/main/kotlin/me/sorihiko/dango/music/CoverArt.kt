@@ -51,9 +51,11 @@ class CoverArt {
         worker.execute {
             val img = try {
                 // 缩图参数只有网易云的图床认，QQ / 酷狗的地址原样下载
-                val host = try { java.net.URI(url).host.orEmpty() } catch (_: Exception) { "" }
+                // ytimg sqp query serves WebP (ImageIO can't read it); plain path is JPEG.
+                val clean = CoverCache.normalizeCoverUrl(url)
+                val host = try { java.net.URI(clean).host.orEmpty() } catch (_: Exception) { "" }
                 val netease = host.endsWith(".126.net") || host.endsWith(".163.com")
-                download(if ("?" in url || !netease) url else "$url?param=300y300")?.let { squareResize(it) }
+                download(if ("?" in clean || !netease) clean else "$clean?param=300y300")?.let { squareResize(it) }
             } catch (_: Exception) {
                 null
             }
@@ -184,6 +186,7 @@ class CoverArt {
             conn.readTimeout = 8000
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 DangoMusic")
+            conn.setRequestProperty("Accept", "image/jpeg,image/png,image/*;q=0.8")
             if (conn.responseCode !in 200..299) return null
             return conn.inputStream.use { it.readBytes() }
         } finally {

@@ -148,8 +148,9 @@ object CoverCache {
             var why = ""
             try {
                 // NetEase's resize parameter is not part of QQ/Kugou image URLs.
-                val imageHost = java.net.URI(url).host.orEmpty()
-                val full = if ("?" !in url && (imageHost.endsWith(".126.net") || imageHost.endsWith(".163.com"))) "$url?param=200y200" else url
+                val clean = normalizeCoverUrl(url)
+                val imageHost = java.net.URI(clean).host.orEmpty()
+                val full = if ("?" !in clean && (imageHost.endsWith(".126.net") || imageHost.endsWith(".163.com"))) "$clean?param=200y200" else clean
                 val bytes = NeteaseApi.request(full, "image/jpeg,image/png,image/*;q=0.8")
                 if (bytes == null) {
                     why = "download failed"
@@ -177,6 +178,16 @@ object CoverCache {
     }
 
     fun track(t: NeteaseTrack) = get("t:${t.key}", t.coverUrl)
+
+    /**
+     * YouTube thumbnails: the signed sqp/rs query makes i.ytimg.com serve WebP
+     * bytes even for .jpg URLs, and ImageIO has no WebP reader ("unreadable
+     * image"). The plain path serves a real JPEG, so drop the query for ytimg.
+     */
+    internal fun normalizeCoverUrl(url: String): String {
+        val host = try { java.net.URI(url).host.orEmpty() } catch (_: Exception) { return url }
+        return if (host.endsWith("ytimg.com")) url.substringBefore('?') else url
+    }
 
     private const val ROUND_SUFFIX = "#r"
 
@@ -243,14 +254,15 @@ object CoverCache {
         worker.execute {
             var ok = false
             var why = ""
-            val full = sizedUrl(url, LARGE)
+            val clean = normalizeCoverUrl(url)
+            val full = sizedUrl(clean, LARGE)
             try {
                 fun fetch(u: String) = NeteaseApi.request(u, "image/jpeg,image/png,image/*;q=0.8")
                 // 改过尺寸的地址取不到（比如 QQ 的个别专辑没有 500 的图）就退回原地址
                 var bytes = fetch(full)
                 var img = bytes?.let { ImageIO.read(ByteArrayInputStream(it)) }
-                if (img == null && full != url) {
-                    bytes = fetch(url)
+                if (img == null && full != clean) {
+                    bytes = fetch(clean)
                     img = bytes?.let { ImageIO.read(ByteArrayInputStream(it)) }
                 }
                 if (img == null) {

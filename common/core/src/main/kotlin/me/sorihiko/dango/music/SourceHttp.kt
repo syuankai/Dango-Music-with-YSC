@@ -19,7 +19,7 @@ internal object SourceHttp {
         return JsonParser().parse(json).asJsonObject
     }
 
-    fun bytes(url: String, referer: String, maxBytes: Int = 64 * 1024 * 1024): ByteArray? {
+    fun bytes(url: String, referer: String, maxBytes: Int = 64 * 1024 * 1024, accept: String? = null): ByteArray? {
         var current = URL(url)
         repeat(6) {
             require(current.protocol == "https" || current.protocol == "http")
@@ -31,6 +31,12 @@ internal object SourceHttp {
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0")
                 conn.setRequestProperty("Referer", referer)
                 conn.setRequestProperty("Accept-Encoding", "identity")
+                if (accept != null) conn.setRequestProperty("Accept", accept)
+                // googlevideo throttles/stalls plain full-file GETs; a ranged
+                // request is what real players send and downloads at full speed.
+                if (current.host?.contains("googlevideo") == true) {
+                    conn.setRequestProperty("Range", "bytes=0-")
+                }
                 val code = conn.responseCode
                 if (code in 300..399) {
                     current = URL(current, conn.getHeaderField("Location") ?: return null)

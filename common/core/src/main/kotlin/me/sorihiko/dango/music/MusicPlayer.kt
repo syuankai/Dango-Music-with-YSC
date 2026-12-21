@@ -156,7 +156,8 @@ object MusicPlayer {
     }
 
     @Synchronized @JvmOverloads fun playQueue(tracks: List<NeteaseTrack>, startIndex: Int, radio: (() -> List<NeteaseTrack>)? = null) {
-        if (lockedByHost()) return
+        DangoLogger.info("miusplayer playQueue: {} tracks, start={}, partyRole={}", tracks.size, startIndex, party.role)
+        if (lockedByHost()) { DangoLogger.warn("miusplayer playQueue blocked by party host lock"); return }
         if (tracks.isNotEmpty() && !canPlay(tracks[Math.floorMod(startIndex, tracks.size)])) return
         // 一起听的成员：整个列表交给房主去放（房主换成这个列表，从这首开始）
         if (party.canControl) {
@@ -234,6 +235,8 @@ object MusicPlayer {
         if (party.canControl) return party.requestPlay(track)
         index = idx
         upNext.remove(track.key)
+        DangoLogger.info("miusplayer play: [{}] {} - {} (source={}, durationMs={})",
+            idx, track.name, track.artists.joinToString("/"), track.source.key, track.durationMs)
         val gen = ++generation
         stopLine()
         audio = null
@@ -429,18 +432,34 @@ object MusicPlayer {
 
     private fun load(gen: Int, track: NeteaseTrack, startAt: (() -> Long)? = null, paused: Boolean = false) {
         if (gen != generation) return // stale queued load: skip resolve+download entirely
+        val t0 = System.currentTimeMillis()
         try {
+            DangoLogger.info("miusplayer load start: {} (source={})", track.name, track.source.key)
             val url = MusicSources.api(track.source).songUrl(track)
+            DangoLogger.info("miusplayer songUrl: {} ({} ms)", if (url == null) "null" else
+                try { java.net.URI(url.url).host ?: "?" } catch (_: Exception) { "?" },
+                System.currentTimeMillis() - t0)
             if (gen != generation) return
             if (url == null) return fail(gen, "拿不到播放地址")
             val bytes = SourceHttp.bytes(url.url, "")
+            DangoLogger.info("miusplayer download: {} bytes ({} ms total)",
+                bytes?.size ?: -1, System.currentTimeMillis() - t0)
             if (gen != generation) return
             if (bytes == null || bytes.isEmpty() || (!track.cloud && bytes.size < 10_000)) {
                 return fail(gen, "串流下載失敗，換一首試試")
             }
             // Cloud list duration units are not reliable. Use compressed audio timing before enabling seeking.
             val measuredDuration = if (track.cloud) AudioAnalysis.duration(bytes) { gen == generation } else 0L
-            val measuredGain = if (normalize) AudioAnalysis.gain(bytes) { gen == generation } else null
+            // Gain analysis opens a second decoder and reads 15 s before playback
+            // may start. For Lavaplayer containers (YouTube WebM/Opus, M4A) that
+            // meant a native decode on the loader thread first — and if it
+            // stalled, playback never started and nothing was logged. Skip it;
+            // loudnessGain() still applies any source-provided gain.
+            val kind = Mp3Probe.kind(bytes)
+            val measuredGain = if (normalize && kind in setOf("flac", "ogg-vorbis", "id3", "mpeg-like"))
+                AudioAnalysis.gain(bytes) { gen == generation } else null
+            DangoLogger.info("miusplayer load ready: kind={}, gain={}, starting decode ({} ms total)",
+                kind, measuredGain.toString(), System.currentTimeMillis() - t0)
             if (gen != generation) return
             if (measuredDuration > 0) track.durationMs = measuredDuration
             synchronized(this) {
@@ -464,11 +483,11 @@ object MusicPlayer {
             startDecode(gen, bytes, start)
         } catch (e: Throwable) {
             // 包括 NoClassDefFoundError 之类的 Error：不接住的话线程会悄悄退出，界面一直停在"加载中"
+            DangoLogger.warn("miusplayer load failed for {}: {}", track.name, e.toString())
+            DangoLogger.warn("miusplayer load stacktrace", e)
             if (track.source == MusicSource.YOUTUBE) {
-                DangoLogger.warn("Music load failed: {}", e.javaClass.simpleName)
                 fail(gen, if (e is SourceAccessException) e.message.orEmpty() else "加载失败：" + describe(e))
             } else {
-                DangoLogger.warn("Source {} load failed: {}", track.source.key, e.javaClass.simpleName)
                 fail(gen, if (e is SourceAccessException) e.message.orEmpty() else "Playback request failed. Check your connection or log in again.")
             }
         }
@@ -628,7 +647,9 @@ object MusicPlayer {
         var finished = false
         var source: AudioDecoder? = null
         try {
+            DangoLogger.info("miusplayer decode start: {} bytes, startMs={}", bytes.size, startMs)
             val started = AudioDecoder.start(bytes, startMs) { gen == generation }
+            DangoLogger.info("miusplayer decoder open: firstFrame={}", started.first?.let { "${it.rate}Hz/${it.channels}ch" } ?: "null")
             val decoder = started.decoder
             source = decoder
             val skipped = started.skippedMs
@@ -668,6 +689,7 @@ object MusicPlayer {
                         out.start()
                         state = State.PLAYING
                     }
+                    DangoLogger.info("miusplayer first frame written, state={}", state)
                 }
                 // 暂停：不再往声卡写数据，原地等待。
                 // （Java Sound 在输出停止时被写数据会自动重新开始或直接返回，
@@ -776,6 +798,7 @@ object MusicPlayer {
         } catch (e: Throwable) {
             finished = false
             DangoLogger.warn("Music decode failed: {}", e.toString())
+            DangoLogger.warn("miusplayer decode stacktrace", e)
             if (gen == generation) {
                 fail(gen, "播放失败：" + describe(e))
             }

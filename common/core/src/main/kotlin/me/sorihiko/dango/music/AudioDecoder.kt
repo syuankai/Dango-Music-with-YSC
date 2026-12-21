@@ -164,7 +164,13 @@ private class Lava(bytes: ByteArray) : AudioDecoder {
     }
 
     override fun read(): AudioDecoder.Frame? {
+        // Never wait forever for a frame: a stalled native decode used to
+        // hang the loader/decode thread silently (no log, no playback).
+        val deadline = System.currentTimeMillis() + 15_000
         while (true) {
+            if (System.currentTimeMillis() > deadline) {
+                throw SourceAccessException("Audio decode produced no frames (timed out).")
+            }
             val frame = player.provide(500, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (frame != null) {
                 if (frame.isTerminator) return null
