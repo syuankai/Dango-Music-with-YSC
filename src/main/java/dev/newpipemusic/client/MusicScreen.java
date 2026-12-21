@@ -24,7 +24,7 @@ public class MusicScreen extends Screen {
     private int resultScroll;
 
     private int visibleRows() {
-        int available = height - (panelY() + BASE_H + 8);
+        int available = height - (panelY() + baseH() + 8);
         return Math.max(1, Math.min(8, available / 22));
     }
 
@@ -35,7 +35,7 @@ public class MusicScreen extends Screen {
         resultScroll = Math.max(0, Math.min(resultScroll,
                 Math.max(0, resultHits.size() - rows)));
         int cx = width / 2, top = panelY();
-        int w = Math.min(420, panelW() - 32);
+        int w = innerW();
         for (int row = 0; row < rows && resultScroll + row < resultHits.size(); row++) {
             var hit = resultHits.get(resultScroll + row);
             String label = resultSiblings
@@ -47,7 +47,7 @@ public class MusicScreen extends Screen {
                         if (resultSiblings) MusicPlayer.get().switchSource(hit.url());
                         else if (Screen.hasShiftDown()) MusicPlayer.get().enqueue(hit.url());
                         else MusicPlayer.get().play(hit.url());
-                    }).bounds(cx - w / 2, top + BASE_H + 4 + row * 22, w, 20).build();
+                    }).bounds(cx - w / 2, top + baseH() + 4 + row * 22, w, 20).build();
             resultButtons.add(b);
             addRenderableWidget(b);
         }
@@ -80,7 +80,11 @@ public class MusicScreen extends Screen {
 
     private int panelW() { return Math.min(PANEL_W, Math.max(300, width - 16)); }
     private int panelX() { return width / 2 - panelW() / 2; }
-    private int panelY() { return Math.max(4, Math.min((height - BASE_H) / 2 - 24, height - BASE_H - 4)); }
+    /** Pixels to compress vertically when the window is short (GUI scale). */
+    private int shrink() { return Math.max(0, Math.min(96, BASE_H + 20 - height)); }
+    private int baseH() { return BASE_H - shrink(); }
+    private int innerW() { return Math.min(420, panelW() - 32); }
+    private int panelY() { return Math.max(2, (height - baseH()) / 2 - 8); }
 
     @Override
     protected void init() {
@@ -93,7 +97,7 @@ public class MusicScreen extends Screen {
         }
 
         // Icon-only transport: restart / play-pause / stop / next
-        int iconY = top + 166;
+        int iconY = top + 166 - shrink();
         addRenderableWidget(Button.builder(Component.literal("⏮"),
                         b -> MusicPlayer.get().seekToFraction(0))
                 .bounds(cx - 104, iconY, 48, 24).build());
@@ -108,7 +112,7 @@ public class MusicScreen extends Screen {
                         b -> MusicPlayer.get().skip())
                 .bounds(cx + 52, iconY, 48, 24).build());
 
-        input = new EditBox(font, cx - 210, top + 204, 420, 20,
+        input = new EditBox(font, cx - innerW() / 2, top + 204 - shrink(), innerW(), 20,
                 Component.translatable("screen.newpipemusic.input"));
         input.setMaxLength(512);
         input.setHint(Component.translatable("screen.newpipemusic.input_hint"));
@@ -116,13 +120,13 @@ public class MusicScreen extends Screen {
         setInitialFocus(input);
 
         addRenderableWidget(Button.builder(Component.literal("▶ 播放"), b -> playInput())
-                .bounds(cx - 210, top + 228, 208, 20).build());
+                .bounds(cx - innerW() / 2, top + 228 - shrink(), (innerW() - 4) / 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal("＋ 加入播放清單"), b -> {
                     String text = input.getValue().trim();
                     if (!text.isEmpty()) MusicPlayer.get().enqueue(text);
-                }).bounds(cx + 2, top + 228, 208, 20).build());
+                }).bounds(cx + 2, top + 228 - shrink(), (innerW() - 4) / 2, 20).build());
 
-        addRenderableWidget(new AbstractSliderButton(cx - 210, top + 252, 420, 20,
+        addRenderableWidget(new AbstractSliderButton(cx - innerW() / 2, top + 252 - shrink(), innerW(), 20,
                 Component.empty(), MusicPlayer.get().volume() / 100.0) {
             @Override
             protected void updateMessage() {
@@ -136,22 +140,22 @@ public class MusicScreen extends Screen {
             }
         });
 
-        int innerW = Math.min(420, panelW() - 32);
+        int innerW = innerW();
         int left = cx - innerW / 2;
         int third = (innerW - 12) / 4;
         addRenderableWidget(Button.builder(Component.literal("📋 播放清單"), b ->
                         Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
-                .bounds(left, top + 276, third, 20).build());
+                .bounds(left, top + 276 - shrink(), third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("📜 歷史"), b ->
                         Minecraft.getInstance().setScreen(new HistoryScreen(this)))
-                .bounds(left + third + 4, top + 276, third, 20).build());
+                .bounds(left + third + 4, top + 276 - shrink(), third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("🔀 切換歌曲"), b ->
                         showSiblings())
-                .bounds(left + (third + 4) * 2, top + 276, third, 20).build());
+                .bounds(left + (third + 4) * 2, top + 276 - shrink(), third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("⚙ 設定"), b -> {
                     settingsMode = true;
                     rebuildWidgets();
-                }).bounds(left + (third + 4) * 3, top + 276, innerW - (third + 4) * 3, 20).build());
+                }).bounds(left + (third + 4) * 3, top + 276 - shrink(), innerW - (third + 4) * 3, 20).build());
     }
 
     /** Second-level menu: toggles, theme color, glass opacity. */
@@ -159,17 +163,17 @@ public class MusicScreen extends Screen {
         addRenderableWidget(Button.builder(overlayLabel(), b -> {
                     MusicConfig.setShowOverlay(!MusicConfig.showOverlay());
                     b.setMessage(overlayLabel());
-                }).bounds(cx - 210, top + 204, 208, 20).build());
+                }).bounds(cx - innerW() / 2, top + 204 - shrink(), (innerW() - 4) / 2, 20).build());
         addRenderableWidget(Button.builder(lyricsLabel(), b -> {
                     MusicConfig.setShowLyrics(!MusicConfig.showLyrics());
                     b.setMessage(lyricsLabel());
-                }).bounds(cx + 2, top + 204, 208, 20).build());
+                }).bounds(cx + 2, top + 204 - shrink(), (innerW() - 4) / 2, 20).build());
         addRenderableWidget(Button.builder(
                         Component.literal("🎨 背景色：" + MusicConfig.panelColorName()), b ->
                         b.setMessage(Component.literal(
                                 "🎨 背景色：" + MusicConfig.cyclePanelColor())))
-                .bounds(cx - 210, top + 228, 420, 20).build());
-        addRenderableWidget(new AbstractSliderButton(cx - 210, top + 252, 420, 20,
+                .bounds(cx - innerW() / 2, top + 228 - shrink(), innerW(), 20).build());
+        addRenderableWidget(new AbstractSliderButton(cx - innerW() / 2, top + 252 - shrink(), innerW(), 20,
                 Component.empty(), (MusicConfig.glassOpacity() - 15) / 85.0) {
             @Override
             protected void updateMessage() {
@@ -185,19 +189,19 @@ public class MusicScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("👤 Spotify 帳號"), b ->
                         MusicPlayer.get().reportStatus(
                                 dev.newpipemusic.extractor.SpotifyAccount.reload()))
-                .bounds(cx - 210, top + 276, 208, 20).build());
+                .bounds(cx - innerW() / 2, top + 276 - shrink(), (innerW() - 4) / 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal("🟢 同步 Spotify 清單"), b ->
                         MusicPlayer.get().syncSpotifyPlaylists())
-                .bounds(cx + 2, top + 276, 208, 20).build());
+                .bounds(cx + 2, top + 276 - shrink(), (innerW() - 4) / 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal("← 返回"), b -> {
                     settingsMode = false;
                     rebuildWidgets();
-                }).bounds(cx - 210, top + 300, 420, 20).build());
+                }).bounds(cx - innerW() / 2, top + 300 - shrink(), innerW(), 20).build());
     }
 
     /** Hardware decode / GPU info box in the settings submenu. */
     private void drawDecodeInfo(GuiGraphics graphics, int cx, int top) {
-        int x = cx - 210, y = top + 10, w = 420, h = 48;
+        int x = cx - innerW() / 2, y = top + 10, w = innerW(), h = 48;
         graphics.fill(x, y, x + w, y + h, 0x66000000);
         graphics.renderOutline(x, y, w, h, 0x8855FF88);
         String gpu = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
@@ -276,7 +280,7 @@ public class MusicScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (draggingProgress) {
             int cx = width / 2;
-            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - 210)) / 420.0));
+            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - innerW() / 2)) / (double) innerW()));
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -296,10 +300,10 @@ public class MusicScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int cx = width / 2, top = panelY();
         // Click on progress bar to seek.
-        if (mouseX >= cx - 210 && mouseX <= cx + 210
-                && mouseY >= top + PROGRESS_Y - 3 && mouseY <= top + PROGRESS_Y + 9) {
+        if (mouseX >= cx - innerW() / 2 && mouseX <= cx + innerW() / 2
+                && mouseY >= top + PROGRESS_Y - shrink() - 3 && mouseY <= top + PROGRESS_Y - shrink() + 9) {
             draggingProgress = true;
-            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - 210)) / 420.0));
+            dragFraction = Math.max(0, Math.min(1, (mouseX - (cx - innerW() / 2)) / (double) innerW()));
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -334,7 +338,7 @@ public class MusicScreen extends Screen {
         float eased = UiStyle.easeOut(progress);
         int cx = width / 2, top = panelY();
         int slide = (int) ((1f - eased) * 22);
-        int panelH = BASE_H + (resultButtons.isEmpty() ? 0 : 8 + resultButtons.size() * 22);
+        int panelH = baseH() + (resultButtons.isEmpty() ? 0 : 8 + resultButtons.size() * 22);
         UiStyle.panel(graphics, panelX(), top + slide, panelW(), panelH, eased);
 
         MusicPlayer player = MusicPlayer.get();
@@ -349,27 +353,27 @@ public class MusicScreen extends Screen {
         var cover = ThumbnailTexture.get(player.currentThumbnailUrl());
         int coverX = cx - COVER_W / 2, coverY = top + 12;
         if (cover != null) {
-            graphics.blit(cover, coverX, coverY, COVER_W, COVER_H, 0f, 0f, 192, 108, 192, 108);
-            graphics.renderOutline(coverX, coverY, COVER_W, COVER_H, 0x8855FF88);
+            graphics.blit(cover, coverX, coverY, COVER_W, COVER_H - shrink(), 0f, 0f, 192, 108, 192, 108);
+            graphics.renderOutline(coverX, coverY, COVER_W, COVER_H - shrink(), 0x8855FF88);
         } else {
-            graphics.fill(coverX, coverY, coverX + COVER_W, coverY + COVER_H, 0x55141820);
-            graphics.renderOutline(coverX, coverY, COVER_W, COVER_H, 0x4455FF88);
+            graphics.fill(coverX, coverY, coverX + COVER_W, coverY + COVER_H - shrink(), 0x55141820);
+            graphics.renderOutline(coverX, coverY, COVER_W, COVER_H - shrink(), 0x4455FF88);
             graphics.drawCenteredString(font, Component.literal("♪"),
-                    cx, coverY + COVER_H / 2 - 4, 0x88FFAA);
+                    cx, coverY + (COVER_H - shrink()) / 2 - 4, 0x88FFAA);
         }
 
         String now = player.nowPlaying();
         String titleLine = now.isEmpty() ? "尚未播放" : now;
         if (titleLine.length() > 64) titleLine = titleLine.substring(0, 63) + "…";
         graphics.drawCenteredString(font, Component.literal(titleLine),
-                cx, top + 124, 0xFFFFFF);
+                cx, top + 124 - shrink(), 0xFFFFFF);
 
         // Progress bar + time
         long pos = player.positionMs() / 1000, dur = player.durationMs() / 1000;
-        int barX = cx - 210, barY = top + PROGRESS_Y;
+        int barX = cx - innerW() / 2, barY = top + PROGRESS_Y - shrink();
         graphics.fill(barX - 1, barY - 1, barX + 421, barY + 6, 0xFF000000);
-        graphics.fill(barX, barY, barX + 420, barY + 5, 0xFF2B2B2B);
-        int filled = (int) (420 * (dragFraction >= 0 ? dragFraction
+        graphics.fill(barX, barY, barX + innerW(), barY + 5, 0xFF2B2B2B);
+        int filled = (int) (innerW() * (dragFraction >= 0 ? dragFraction
                 : Math.min(1.0, dur > 0 ? (double) pos / dur : 0)));
         if (filled > 0) {
             graphics.fill(barX, barY, barX + filled, barY + 5, 0xFF3FA33F);
@@ -392,7 +396,7 @@ public class MusicScreen extends Screen {
             if (!formatInfo.isEmpty()) shown = shown + "  [" + formatInfo + "]";
             var p2 = graphics.pose();
             p2.pushPose();
-            p2.translate(cx, top + 194, 0);
+            p2.translate(cx, top + 194 - shrink(), 0);
             p2.scale(0.7f, 0.7f, 1f);
             graphics.drawCenteredString(font, Component.literal(shown), 0, 0, 0x777777);
             p2.popPose();
@@ -401,7 +405,7 @@ public class MusicScreen extends Screen {
         String status = player.statusMessage();
         if (!status.isEmpty()) {
             graphics.drawCenteredString(font, Component.literal(status),
-                    cx, top + 300, 0xCCCCCC);
+                    cx, top + 300 - shrink(), 0xCCCCCC);
         }
 
         super.render(graphics, mouseX, mouseY - slide, partialTick);
