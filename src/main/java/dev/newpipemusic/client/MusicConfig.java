@@ -20,6 +20,7 @@ public final class MusicConfig {
             0x8C10161C, 0x8C0E1626, 0x8C1A1026, 0x8C261014, 0x8C141414, 0x8C26141E};
     private static int panelColorIndex;
     private static int glassOpacity = 55; // percent
+    private static int capsuleScale = 100; // percent
     private static boolean loaded;
 
     private MusicConfig() {
@@ -44,6 +45,8 @@ public final class MusicConfig {
                     Integer.parseInt(props.getProperty("panelColor", "0")), PANEL_COLORS.length);
             glassOpacity = Math.max(15, Math.min(100,
                     Integer.parseInt(props.getProperty("glassOpacity", "55"))));
+            capsuleScale = Math.max(60, Math.min(160,
+                    Integer.parseInt(props.getProperty("capsuleScale", "100"))));
         } catch (IOException ignored) {
             // first run: defaults
         }
@@ -93,6 +96,14 @@ public final class MusicConfig {
         save();
     }
 
+    public static int capsuleScale() { load(); return capsuleScale; }
+
+    public static synchronized void setCapsuleScale(int value) {
+        load();
+        capsuleScale = Math.max(60, Math.min(160, value));
+        save();
+    }
+
     private static void save() {
         Properties props = new Properties();
         props.setProperty("showOverlay", Boolean.toString(showOverlay));
@@ -100,6 +111,7 @@ public final class MusicConfig {
         props.setProperty("showLyrics", Boolean.toString(showLyrics));
         props.setProperty("panelColor", Integer.toString(panelColorIndex));
         props.setProperty("glassOpacity", Integer.toString(glassOpacity));
+        props.setProperty("capsuleScale", Integer.toString(capsuleScale));
         try (OutputStream out = Files.newOutputStream(file())) {
             props.store(out, "NewPipe Music Player settings");
         } catch (IOException ignored) {

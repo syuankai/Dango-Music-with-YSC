@@ -78,13 +78,13 @@ public class MusicScreen extends Screen {
         super(Component.translatable("screen.newpipemusic.title"));
     }
 
-    private int panelW() { return Math.min(PANEL_W, Math.max(300, width - 16)); }
-    private int panelX() { return width / 2 - panelW() / 2; }
+    private int panelW() { return width; }
+    private int panelX() { return 0; }
     /** Pixels to compress vertically when the window is short (GUI scale). */
     private int shrink() { return Math.max(0, Math.min(96, BASE_H + 20 - height)); }
     private int baseH() { return BASE_H - shrink(); }
-    private int innerW() { return Math.min(420, panelW() - 32); }
-    private int panelY() { return Math.max(2, (height - baseH()) / 2 - 8); }
+    private int innerW() { return Math.min(560, width - 32); }
+    private int panelY() { return Math.max(0, (height - baseH()) / 2); }
 
     @Override
     protected void init() {
@@ -193,10 +193,23 @@ public class MusicScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("🟢 同步 Spotify 清單"), b ->
                         MusicPlayer.get().syncSpotifyPlaylists())
                 .bounds(cx + 2, top + 276 - shrink(), (innerW() - 4) / 2, 20).build());
+        addRenderableWidget(new AbstractSliderButton(cx - innerW() / 2, top + 300 - shrink(),
+                (innerW() - 4) / 2, 20, Component.empty(),
+                (MusicConfig.capsuleScale() - 60) / 100.0) {
+            @Override
+            protected void updateMessage() {
+                setMessage(Component.literal("膠囊大小：" + MusicConfig.capsuleScale() + "%"));
+            }
+            @Override
+            protected void applyValue() {
+                MusicConfig.setCapsuleScale(60 + (int) Math.round(value * 100));
+                updateMessage();
+            }
+        });
         addRenderableWidget(Button.builder(Component.literal("← 返回"), b -> {
                     settingsMode = false;
                     rebuildWidgets();
-                }).bounds(cx - innerW() / 2, top + 300 - shrink(), innerW(), 20).build());
+                }).bounds(cx + 2, top + 300 - shrink(), (innerW() - 4) / 2, 20).build());
     }
 
     /** Hardware decode / GPU info box in the settings submenu. */
@@ -339,7 +352,7 @@ public class MusicScreen extends Screen {
         int cx = width / 2, top = panelY();
         int slide = (int) ((1f - eased) * 22);
         int panelH = baseH() + (resultButtons.isEmpty() ? 0 : 8 + resultButtons.size() * 22);
-        UiStyle.panel(graphics, panelX(), top + slide, panelW(), panelH, eased);
+        UiStyle.panel(graphics, 0, slide, width, height, eased);
 
         MusicPlayer player = MusicPlayer.get();
         var pose = graphics.pose();

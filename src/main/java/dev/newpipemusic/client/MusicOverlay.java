@@ -38,8 +38,8 @@ public final class MusicOverlay {
             else if (lyric.isEmpty() && "loading".equals(player.lyricsState())) lyric = "歌詞載入中…";
         }
         var cover = ThumbnailTexture.get(player.currentThumbnailUrl());
-        int boxWidth = Math.min(300, width - 8);
-        int boxHeight = lyric.isEmpty() ? 62 : 76;
+        int boxWidth = Math.min(300 * MusicConfig.capsuleScale() / 100, width - 8);
+        int boxHeight = (lyric.isEmpty() ? 62 : 76) * MusicConfig.capsuleScale() / 100;
         if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
         float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 380f);
         float eased = UiStyle.easeOut(slideProgress);
