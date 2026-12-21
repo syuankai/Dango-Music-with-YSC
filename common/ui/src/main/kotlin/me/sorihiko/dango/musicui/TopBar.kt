@@ -231,7 +231,7 @@ internal class TopBar(private val screen: MusicScreen) {
         val chipW = ui.width(chipLabel, 10f, Theme.FONT_MEDIUM) + 26f
         val font = if (logged) Theme.FONT_REGULAR else Theme.FONT_SEMIBOLD
         val name = if (logged) {
-            if (showName) "Spotify" else ""
+            if (showName) SpotifyAccount.profileName().ifEmpty { "Spotify" } else ""
         } else I18n.text("Log in")
         val badge = ""
         val nameW = ui.width(name, 12f, font) + (if (badge.isEmpty()) 0f else ui.width(badge, 12f))
@@ -253,7 +253,8 @@ internal class TopBar(private val screen: MusicScreen) {
         val who = LayoutBounds(ub.x, y, chip.x - 4f - ub.x, h)
         val ty = y + h / 2f - 12f * 0.39f - 0.5f
         if (logged) {
-            ui.drawCover(av, null, 12f)
+            val avatarUrl = SpotifyAccount.profileAvatar()
+            ui.drawCover(av, if (avatarUrl.isEmpty()) null else CoverCache.rounded("spotify:avatar:" + avatarUrl.hashCode(), avatarUrl, 0.5f), 12f)
             ui.text(name, av.right + 8f, ty, 12f, Theme.TEXT_PRIMARY)
             if (badge.isNotEmpty()) ui.text(badge, av.right + 8f + ui.width(name, 12f), ty, 12f, Theme.TEXT_SECONDARY)
             menuRects += who

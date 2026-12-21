@@ -69,7 +69,8 @@ public final class LyricsService {
 
     private static List<Line> get(String track, String artist, long durationSeconds) {
         String url = "https://lrclib.net/api/get?track_name=" + enc(track)
-                + "&artist_name=" + enc(artist);
+                + "&artist_name=" + enc(artist)
+                + (durationSeconds > 0 ? "&duration=" + durationSeconds : "");
         return parseResponse(request(url), durationSeconds);
     }
 
@@ -94,7 +95,10 @@ public final class LyricsService {
 
     private static List<Line> parseResponse(String json, long durationSeconds) {
         if (json == null || json.isEmpty()) return List.of();
-        List<Line> synced = parse(extract(json, "syncedLyrics"));
+        // Search returns many versions (live/remix/different intro). Picking
+        // the first synced block is the main "lyrics don't line up" cause:
+        // choose the candidate whose duration is closest to the track.
+        List<Line> synced = bestSynced(json, durationSeconds);
         if (!synced.isEmpty()) return synced;
         String plain = extract(json, "plainLyrics");
         if (plain.isBlank() || durationSeconds <= 0) return List.of();
@@ -104,6 +108,53 @@ public final class LyricsService {
         long step = durationSeconds * 1000 / texts.size();
         for (int i = 0; i < texts.size(); i++) lines.add(new Line(i * step, texts.get(i)));
         return lines;
+    }
+
+    private static final Pattern DURATION = Pattern.compile("\"duration\":([0-9.]+)");
+
+    private static List<Line> bestSynced(String json, long durationSeconds) {
+        List<Line> best = List.of();
+        double bestDiff = Double.MAX_VALUE;
+        int from = 0;
+        while (true) {
+            int start = json.indexOf("\"syncedLyrics\":\"", from);
+            if (start < 0) break;
+            // duration field precedes syncedLyrics in LRCLIB objects
+            double dur = -1;
+            Matcher dm = DURATION.matcher(json.substring(Math.max(0, start - 600), start));
+            while (dm.find()) dur = Double.parseDouble(dm.group(1));
+            List<Line> lines = parse(extractAt(json, start));
+            if (!lines.isEmpty()) {
+                double diff = (durationSeconds > 0 && dur > 0)
+                        ? Math.abs(dur - durationSeconds) : 9999;
+                if (diff < bestDiff) { bestDiff = diff; best = lines; }
+                if (durationSeconds <= 0) break; // no reference: first is fine
+            }
+            from = start + 16;
+        }
+        // Reject a badly mismatched version (>15s off): its timestamps
+        // belong to another recording and will drift all song.
+        if (durationSeconds > 0 && bestDiff > 15 && bestDiff != 9999) return List.of();
+        return best;
+    }
+
+    private static String extractAt(String json, int keyStart) {
+        String key = "\"syncedLyrics\":\"";
+        StringBuilder out = new StringBuilder();
+        for (int i = keyStart + key.length(); i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (c == '\\' && i + 1 < json.length()) {
+                char next = json.charAt(++i);
+                out.append(switch (next) {
+                    case 'n' -> '\n';
+                    case 't' -> '\t';
+                    case 'r' -> '\r';
+                    default -> next;
+                });
+            } else if (c == '"') break;
+            else out.append(c);
+        }
+        return out.toString();
     }
 
     /** Strip common YouTube title noise: (Official Video), [MV], feat. etc. */
@@ -142,7 +193,13 @@ public final class LyricsService {
         return out.toString();
     }
 
+    private static final Pattern OFFSET = Pattern.compile("\\[offset:([+-]?\\d+)]");
+
     static List<Line> parse(String lrc) {
+        // LRC [offset:+500] means show lyrics 500ms sooner.
+        long offsetMs = 0;
+        Matcher om = OFFSET.matcher(lrc);
+        if (om.find()) offsetMs = Long.parseLong(om.group(1));
         List<Line> lines = new ArrayList<>();
         for (String raw : lrc.split("\n")) {
             Matcher m = LRC.matcher(raw.trim());
@@ -152,7 +209,7 @@ public final class LyricsService {
                         + (m.group(3) == null ? 0
                                 : Long.parseLong((m.group(3) + "00").substring(0, 3)));
                 String text = m.group(4).trim();
-                if (!text.isEmpty()) lines.add(new Line(ms, text));
+                if (!text.isEmpty()) lines.add(new Line(Math.max(0, ms - offsetMs), text));
             }
         }
         lines.sort(java.util.Comparator.comparingLong(Line::atMs));

@@ -84,6 +84,9 @@ public final class SpotifyAccount {
     /** Forget tokens, keep the Client ID. */
     public static synchronized void logout() {
         myId = "";
+        profileName = "";
+        profileAvatar = "";
+        profileTried = false;
         refreshToken = "";
         accessToken = "";
         accessTokenExpiry = 0;
@@ -133,6 +136,9 @@ public final class SpotifyAccount {
                 if (access.isBlank()) throw new RuntimeException("Spotify 登入失敗（code 可能已過期）");
                 accessToken = access;
                 myId = "";
+                profileName = "";
+                profileAvatar = "";
+                profileTried = false;
                 accessTokenExpiry = System.currentTimeMillis() + 3_500_000L;
                 me.sorihiko.dango.DangoLogger.info(
                         "Spotify login ok, refresh token {}", refresh.isBlank() ? "missing" : "saved");
@@ -174,6 +180,39 @@ public final class SpotifyAccount {
     }
 
     private static volatile String myId = "";
+    private static volatile String profileName = "";
+    private static volatile String profileAvatar = "";
+    private static volatile boolean profileTried = false;
+
+    public static String profileName() { ensureProfile(); return profileName; }
+    public static String profileAvatar() { ensureProfile(); return profileAvatar; }
+
+    /** Fetch /me display name + avatar once (async, non-blocking for UI). */
+    public static void ensureProfile() {
+        if (profileTried || !isLoggedIn()) return;
+        profileTried = true;
+        CompletableFuture.runAsync(() -> {
+            try {
+                String json = getApi("https://api.spotify.com/v1/me");
+                var root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+                if (root.has("id") && !root.get("id").isJsonNull()) myId = root.get("id").getAsString();
+                if (root.has("display_name") && !root.get("display_name").isJsonNull())
+                    profileName = root.get("display_name").getAsString();
+                var imgs = root.has("images") && root.get("images").isJsonArray()
+                        ? root.getAsJsonArray("images") : null;
+                if (imgs != null && imgs.size() > 0) {
+                    // smallest image is last; avatar slot is 24px, prefer it
+                    var img = imgs.get(imgs.size() - 1).getAsJsonObject();
+                    if (img.has("url")) profileAvatar = img.get("url").getAsString();
+                }
+                me.sorihiko.dango.DangoLogger.info("Spotify profile: name={}, avatar={}",
+                        profileName, profileAvatar.isBlank() ? "none" : "ok");
+            } catch (Exception e) {
+                profileTried = false; // retry next time UI asks
+                me.sorihiko.dango.DangoLogger.warn("Spotify profile failed: {}", e.toString());
+            }
+        });
+    }
 
     /** Current user's Spotify id (cached), "" if unknown. */
     private static String myId() {

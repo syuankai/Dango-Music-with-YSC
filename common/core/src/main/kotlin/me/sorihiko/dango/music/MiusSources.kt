@@ -34,10 +34,45 @@ object MiusSources {
     private fun spotifyId(track: NeteaseTrack): String =
         if (track.nativeId.startsWith("spotify:")) track.nativeId.removePrefix("spotify:").substringBefore('|') else ""
 
+    /** Shelf cover cache: query -> first result thumbnail (fetched once). */
+    private val shelfCovers = ConcurrentHashMap<String, String>()
+
     private fun shelf(source: MusicSource, name: String, query: String): NeteasePlaylist {
         val id = MusicSources.stableId(source, "shelf:$query")
         shelfQueries[id] = query
-        return NeteasePlaylist(id, name, 0, "", false)
+        return NeteasePlaylist(id, name, 0, shelfCovers[query] ?: "", false)
+    }
+
+    /**
+     * Build shelves with real covers: search each query in parallel and use
+     * the first hit's thumbnail. Runs on Library's worker thread; results
+     * are cached so later visits are instant. A failed search just leaves
+     * that card blank instead of failing the whole page.
+     */
+    private fun shelves(source: MusicSource, vararg items: Pair<String, String>): List<NeteasePlaylist> {
+        val pending = items.filter { !shelfCovers.containsKey(it.second) }
+        if (pending.isNotEmpty()) {
+            val futures = pending.map { (_, query) ->
+                java.util.concurrent.CompletableFuture.supplyAsync {
+                    val cover = try {
+                        val hits = when (source) {
+                            MusicSource.SOUNDCLOUD -> ExtractorService.soundCloudSearchHits(query).get()
+                            MusicSource.SPOTIFY -> SpotifyAccount.searchTracks(query).get()
+                            else -> ExtractorService.search(query).get()
+                        }
+                        hits.firstOrNull { !it.coverUrl().isNullOrEmpty() }?.coverUrl() ?: ""
+                    } catch (_: Exception) { "" }
+                    query to cover
+                }
+            }
+            futures.forEach { f ->
+                try {
+                    val (query, cover) = f.get(20, java.util.concurrent.TimeUnit.SECONDS)
+                    if (cover.isNotEmpty()) shelfCovers[query] = cover
+                } catch (_: Exception) {}
+            }
+        }
+        return items.map { (name, query) -> shelf(source, name, query) }
     }
 
     private fun shelfTracks(id: Long, source: MusicSource): List<NeteaseTrack> {
@@ -81,18 +116,18 @@ object MiusSources {
             ExtractorService.search(query).get().map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
-        override fun recommend(): List<NeteasePlaylist> = listOf(
-            shelf(source, "熱門音樂", "熱門音樂 2026"),
-            shelf(source, "台灣流行", "台灣流行音樂 熱門"),
-            shelf(source, "日文歌曲", "J-POP 熱門歌曲"),
-            shelf(source, "英文歌曲", "top hits english songs"),
-            shelf(source, "動漫歌曲", "動漫主題曲 熱門"),
-            shelf(source, "Lo-fi", "lofi hip hop beats"),
+        override fun recommend(): List<NeteasePlaylist> = shelves(source,
+            "熱門音樂" to "熱門音樂 2026",
+            "台灣流行" to "台灣流行音樂 熱門",
+            "日文歌曲" to "J-POP 熱門歌曲",
+            "英文歌曲" to "top hits english songs",
+            "動漫歌曲" to "動漫主題曲 熱門",
+            "Lo-fi" to "lofi hip hop beats",
         )
-        override fun charts(): List<NeteasePlaylist> = listOf(
-            shelf(source, "YouTube 熱門", "熱門歌曲 排行榜"),
-            shelf(source, "華語排行榜", "華語歌曲 排行榜 熱門"),
-            shelf(source, "全球熱門", "global top songs chart"),
+        override fun charts(): List<NeteasePlaylist> = shelves(source,
+            "YouTube 熱門" to "熱門歌曲 排行榜",
+            "華語排行榜" to "華語歌曲 排行榜 熱門",
+            "全球熱門" to "global top songs chart",
         )
         override fun playlistTracks(id: Long): List<NeteaseTrack> = shelfTracks(id, source)
     }
@@ -103,15 +138,15 @@ object MiusSources {
             ExtractorService.soundCloudSearchHits(query).get().map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
-        override fun recommend(): List<NeteasePlaylist> = listOf(
-            shelf(source, "SoundCloud 熱門", "popular"),
-            shelf(source, "Lo-fi", "lofi"),
-            shelf(source, "電子音樂", "electronic dance"),
-            shelf(source, "獨立音樂", "indie"),
+        override fun recommend(): List<NeteasePlaylist> = shelves(source,
+            "SoundCloud 熱門" to "popular",
+            "Lo-fi" to "lofi",
+            "電子音樂" to "electronic dance",
+            "獨立音樂" to "indie",
         )
-        override fun charts(): List<NeteasePlaylist> = listOf(
-            shelf(source, "SoundCloud 趨勢", "trending"),
-            shelf(source, "Hip-Hop", "hip hop"),
+        override fun charts(): List<NeteasePlaylist> = shelves(source,
+            "SoundCloud 趨勢" to "trending",
+            "Hip-Hop" to "hip hop",
         )
         override fun playlistTracks(id: Long): List<NeteaseTrack> = shelfTracks(id, source)
     }
@@ -159,9 +194,9 @@ object MiusSources {
             }
         }
         override fun recommend(): List<NeteasePlaylist> = playlists()
-        override fun charts(): List<NeteasePlaylist> = listOf(
-            shelf(source, "Spotify 熱門搜尋", "top hits"),
-            shelf(source, "華語流行", "華語流行"),
+        override fun charts(): List<NeteasePlaylist> = shelves(source,
+            "Spotify 熱門搜尋" to "top hits",
+            "華語流行" to "華語流行",
         )
         override val canLike: Boolean get() = SpotifyAccount.isLoggedIn()
         override fun likedState(track: NeteaseTrack): Boolean =
