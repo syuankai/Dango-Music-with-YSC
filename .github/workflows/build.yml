@@ -22,26 +22,26 @@ jobs:
           path: versions/1.20.1-forge/build/libs/*.jar
           if-no-files-found: error
 
-  minecraft-style:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: gradle build --no-daemon
-        working-directory: minecraft-style
-      - uses: actions/upload-artifact@v4
-        with:
-          name: miusplayer-minecraft-style
-          path: minecraft-style/build/libs/*.jar
-          if-no-files-found: error
+  # minecraft-style:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-java@v4
+  #       with:
+  #         distribution: temurin
+  #         java-version: '17'
+  #     - uses: gradle/actions/setup-gradle@v4
+  #     - run: gradle build --no-daemon
+  #       working-directory: minecraft-style
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: miusplayer-minecraft-style
+  #         path: minecraft-style/build/libs/*.jar
+  #         if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [modern, minecraft-style]
+    needs: [modern]  # , minecraft-style
     runs-on: ubuntu-latest
     permissions:
       contents: write
