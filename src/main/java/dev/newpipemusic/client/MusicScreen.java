@@ -92,17 +92,20 @@ public class MusicScreen extends Screen {
 
         int innerW = Math.min(420, panelW() - 32);
         int left = cx - innerW / 2;
-        int third = (innerW - 8) / 3;
+        int third = (innerW - 12) / 4;
         addRenderableWidget(Button.builder(Component.literal("📋 播放清單"), b ->
                         Minecraft.getInstance().setScreen(new PlaylistScreen(this)))
                 .bounds(left, top + 276, third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("📜 歷史"), b ->
                         Minecraft.getInstance().setScreen(new HistoryScreen(this)))
                 .bounds(left + third + 4, top + 276, third, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("🔀 切換歌曲"), b ->
+                        showSiblings())
+                .bounds(left + (third + 4) * 2, top + 276, third, 20).build());
         addRenderableWidget(Button.builder(Component.literal("⚙ 設定"), b -> {
                     settingsMode = true;
                     rebuildWidgets();
-                }).bounds(left + (third + 4) * 2, top + 276, innerW - (third + 4) * 2, 20).build());
+                }).bounds(left + (third + 4) * 3, top + 276, innerW - (third + 4) * 3, 20).build());
     }
 
     /** Second-level menu: toggles, theme color, glass opacity. */
@@ -170,6 +173,39 @@ public class MusicScreen extends Screen {
     private static Component overlayLabel() {
         return Component.translatable(MusicConfig.showOverlay()
                 ? "screen.newpipemusic.overlay_on" : "screen.newpipemusic.overlay_off");
+    }
+
+    /** Spotube-style siblings: search current title+artist, pick alternative source. */
+    private void showSiblings() {
+        String query = MusicPlayer.get().nowPlaying();
+        if (query == null || query.isBlank()) {
+            MusicPlayer.get().reportStatus("目前沒有播放中的歌曲");
+            return;
+        }
+        resultButtons.forEach(this::removeWidget);
+        resultButtons.clear();
+        MusicPlayer.get().reportStatus("搜尋備援來源：" + query);
+        dev.newpipemusic.extractor.ExtractorService.search(query).whenComplete((hits, err) ->
+            Minecraft.getInstance().execute(() -> {
+                if (err != null || hits == null || hits.isEmpty()) {
+                    MusicPlayer.get().reportStatus("找不到備援來源");
+                    return;
+                }
+                int cx = width / 2, top = panelY();
+                int w = Math.min(420, panelW() - 32);
+                for (int i = 0; i < hits.size(); i++) {
+                    var hit = hits.get(i);
+                    String label = "🔀 " + hit.title()
+                            + (hit.uploader() == null || hit.uploader().isBlank()
+                                    ? "" : " - " + hit.uploader());
+                    if (label.length() > 52) label = label.substring(0, 51) + "…";
+                    Button b = Button.builder(Component.literal(label),
+                                    btn -> MusicPlayer.get().switchSource(hit.url()))
+                            .bounds(cx - w / 2, top + BASE_H + 4 + i * 22, w, 20).build();
+                    resultButtons.add(b);
+                    addRenderableWidget(b);
+                }
+            }));
     }
 
     private void playInput() {

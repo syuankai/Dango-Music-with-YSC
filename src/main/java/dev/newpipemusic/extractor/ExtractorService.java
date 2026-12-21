@@ -114,7 +114,11 @@ public final class ExtractorService {
         }, EXECUTOR);
     }
 
-    public record SearchHit(String title, String uploader, String url) {}
+    public record SearchHit(String title, String uploader, String url, String coverUrl) {
+        public SearchHit(String title, String uploader, String url) {
+            this(title, uploader, url, "");
+        }
+    }
 
     private static final java.util.Map<String, java.util.List<SearchHit>> SEARCH_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();

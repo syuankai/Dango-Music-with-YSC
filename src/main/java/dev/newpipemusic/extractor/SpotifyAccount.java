@@ -43,6 +43,8 @@ public final class SpotifyAccount {
             java.util.regex.Pattern.compile("\"id\":\"([A-Za-z0-9]+)\"[^}]*?\"name\":\"([^\"]+)\"");
     private static final java.util.regex.Pattern TRACK_PATTERN =
             java.util.regex.Pattern.compile("\"name\":\"([^\"]+)\",\"artists\":\\[\\{\"name\":\"([^\"]+)\"");
+    private static final java.util.regex.Pattern COVER_PATTERN =
+            java.util.regex.Pattern.compile("\"url\":\"(https://i\\.scdn\\.co/image/[^\"]+)\"");
     private static final java.util.regex.Pattern CODE_PATTERN =
             java.util.regex.Pattern.compile("[?&]code=([^&\\s]+)");
 
@@ -174,15 +176,19 @@ public final class SpotifyAccount {
             try {
                 java.util.List<ExtractorService.SearchHit> hits = new java.util.ArrayList<>();
                 String url = "https://api.spotify.com/v1/playlists/" + playlistId
-                        + "/tracks?limit=100&fields=items(track(name,artists(name))),next";
+                        + "/tracks?limit=100&fields=items(track(name,artists(name),album(images))),next";
                 while (url != null && hits.size() < 200) {
                     String json = getApi(url);
                     var m = java.util.regex.Pattern
                             .compile("\"name\":\"([^\"]+)\",\"artists\":\\[\\{\"name\":\"([^\"]+)\"")
                             .matcher(json);
                     while (m.find() && hits.size() < 200) {
+                        // Album cover (first image after this track's artists)
+                        String cover = "";
+                        var img = COVER_PATTERN.matcher(json.substring(m.end()));
+                        if (img.find()) cover = img.group(1);
                         hits.add(new ExtractorService.SearchHit(
-                                m.group(1), m.group(2), m.group(1) + " " + m.group(2)));
+                                m.group(1), m.group(2), m.group(1) + " " + m.group(2), cover));
                     }
                     String next = jsonField(json, "next");
                     url = next.isBlank() || "null".equals(next) ? null : next;

@@ -38,6 +38,10 @@ public final class MusicPlayer {
     private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
     private volatile String nowPlaying = "";
     private volatile String currentThumbnail = "";
+    private volatile String currentSourceUrl = "";
+    private final java.util.Map<String, String> coverOverrides =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile String pendingCover = "";
     private volatile String currentStreamUrl = "";
     private volatile String currentFormatInfo = "";
     private volatile String statusMessage = "";
@@ -175,7 +179,12 @@ public final class MusicPlayer {
     }
 
     private void fetchLyrics(ExtractorService.ResolvedTrack track) {
-        currentThumbnail = track.thumbnailUrl() == null ? "" : track.thumbnailUrl();
+        currentSourceUrl = track.sourceUrl() == null ? "" : track.sourceUrl();
+        String spotifyCover = !pendingCover.isBlank() ? pendingCover
+                : coverOverrides.get(track.title() + " - " + track.uploader());
+        currentThumbnail = spotifyCover != null && !spotifyCover.isBlank()
+                ? spotifyCover
+                : track.thumbnailUrl() == null ? "" : track.thumbnailUrl();
         currentStreamUrl = track.streamUrl() == null ? "" : track.streamUrl();
         currentFormatInfo = track.format()
                 + (track.bitrate() > 1000 ? " " + track.bitrate() / 1000 + " kbps" : "");
@@ -202,6 +211,38 @@ public final class MusicPlayer {
     }
 
     public String currentThumbnailUrl() { return currentThumbnail; }
+
+    public String currentSourceUrl() { return currentSourceUrl; }
+
+    /**
+     * Spotube-style alternative source: replace the current song's link
+     * everywhere (queue + history) with the chosen sibling, then play it.
+     */
+    public void switchSource(String newUrl) {
+        String oldUrl = currentSourceUrl;
+        if (!oldUrl.isBlank() && !oldUrl.equals(newUrl)) {
+            restoreQueueOnce();
+            java.util.List<Queued> updated = new java.util.ArrayList<>();
+            for (Queued q : queue) {
+                updated.add(q.sourceUrl().equals(oldUrl)
+                        ? new Queued(q.title(), newUrl, null) : q);
+            }
+            queue.clear();
+            queue.addAll(updated);
+            saveQueue();
+            synchronized (this) {
+                loadHistoryOnce();
+                for (String[] h : history) {
+                    if (h[2].equals(oldUrl)) h[2] = newUrl;
+                }
+                try {
+                    java.nio.file.Files.write(historyFile(),
+                            history.stream().map(h -> String.join("\t", h)).toList());
+                } catch (java.io.IOException ignored) {}
+            }
+        }
+        play(newUrl);
+    }
 
     public String currentStreamUrl() { return currentStreamUrl; }
 
@@ -277,6 +318,7 @@ public final class MusicPlayer {
             statusMessage = "播放清單播完了";
             return;
         }
+        pendingCover = coverOverrides.getOrDefault(next.title(), "");
         if (next.resolved() != null) {
             startResolved(next.resolved());
         } else {
@@ -551,6 +593,10 @@ public final class MusicPlayer {
                                     queue.addLast(new Queued(
                                             track.title() + " - " + track.uploader(), track.url(), null));
                                     added++;
+                                }
+                                if (track.coverUrl() != null && !track.coverUrl().isBlank()) {
+                                    coverOverrides.put(track.title() + " - " + track.uploader(),
+                                            track.coverUrl());
                                 }
                             }
                             saveQueue();
