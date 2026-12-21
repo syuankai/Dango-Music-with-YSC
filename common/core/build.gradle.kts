@@ -14,6 +14,6 @@ dependencies {
         exclude(group = "commons-io")
         exclude(group = "org.apache.commons", module = "commons-lang3")
     }
-    "implementation"("dev.arbjerg:lava-common:2.2.7")
+    "implementation"("dev.arbjerg:lava-common:2.2.7") { exclude(group = "org.slf4j") }
     "implementation"("dev.arbjerg:lavaplayer-natives:2.2.7")
 }

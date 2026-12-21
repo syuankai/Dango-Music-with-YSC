@@ -117,7 +117,7 @@ subprojects {
         relocate("javazoom", "me.sorihiko.dango.shadow.javazoom")
         relocate("com.jcraft", "me.sorihiko.dango.shadow.jcraft")
         relocate("com.google.zxing", "me.sorihiko.dango.shadow.zxing")
-        exclude("module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
+        exclude("org/slf4j/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
         // Lavaplayer natives: keep desktop platforms only (all-platform jar is ~38 MB).
         // Do NOT relocate com.sedmelluq / natives: JNI names and /natives/... resources must stay.
         exclude("natives/win-x86/**", "natives/linux-x86/**", "natives/linux-arm/**",
