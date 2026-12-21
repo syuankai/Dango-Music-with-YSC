@@ -57,6 +57,11 @@ final class ThumbnailTexture {
                         int i = (y * w[0] + x) * 4;
                         int r = pixels.get(i) & 0xFF, g = pixels.get(i + 1) & 0xFF;
                         int b = pixels.get(i + 2) & 0xFF, a = pixels.get(i + 3) & 0xFF;
+                        // Rounded-corner mask: transparent outside corner radius
+                        int radius = Math.min(w[0], h[0]) / 8;
+                        int cx = x < radius ? radius - x : x >= w[0] - radius ? x - (w[0] - radius - 1) : 0;
+                        int cy = y < radius ? radius - y : y >= h[0] - radius ? y - (h[0] - radius - 1) : 0;
+                        if (cx > 0 && cy > 0 && cx * cx + cy * cy > radius * radius) a = 0;
                         image.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
                     }
                 }
@@ -72,7 +77,7 @@ final class ThumbnailTexture {
     private static String fallbackUrl(String url) {
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("/vi(?:_webp)?/([A-Za-z0-9_-]{6,})/").matcher(url);
-        return m.find() ? "https://i.ytimg.com/vi/" + m.group(1) + "/hqdefault.jpg" : null;
+        return m.find() ? "https://i.ytimg.com/vi/" + m.group(1) + "/mqdefault.jpg" : null;
     }
 
     private static void load(String url) {

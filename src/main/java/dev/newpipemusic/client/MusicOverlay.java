@@ -21,63 +21,61 @@ public final class MusicOverlay {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        // Mini player: now playing + time + next in queue.
-        String line = (player.state() == MusicPlayer.State.PAUSED ? "⏸ " : "♪ ") + now;
-        line = truncate(mc, line, 260);
+        // Pill mini-player: cover left, title/artist, progress with times.
+        String title = now;
+        String artist = "";
+        int split = now.lastIndexOf(" - ");
+        if (split > 0) {
+            title = now.substring(0, split);
+            artist = now.substring(split + 3);
+        }
+        if (player.state() == MusicPlayer.State.PAUSED) title = "⏸ " + title;
         long pos = player.positionMs() / 1000, dur = player.durationMs() / 1000;
-        String time = dur > 0 ? String.format("%d:%02d / %d:%02d", pos / 60, pos % 60, dur / 60, dur % 60) : "";
-        String next = player.nextTitle();
-        String sub = (next.isEmpty() ? "" : "⏭ " + next)
-                + (player.queueSize() > 0 ? "  （清單 " + player.queueSize() + " 首）" : "");
-        sub = truncate(mc, sub, 260);
         String lyric = "";
         if (MusicConfig.showLyrics()) {
             lyric = player.currentLyric();
-            if (lyric.isEmpty() && "notfound".equals(player.lyricsState())) {
-                lyric = "無法獲取歌詞";
-            } else if (lyric.isEmpty() && "loading".equals(player.lyricsState())) {
-                lyric = "歌詞載入中…";
-            }
-        }
-        lyric = truncate(mc, lyric, 246);
-        String key = line + "|" + sub + "|" + lyric;
-        if (!key.equals(cachedKey)) {
-            cachedKey = key;
-            cachedWidth = Math.max(mc.font.width(line), Math.max(mc.font.width(sub), mc.font.width(lyric) + 14));
+            if (lyric.isEmpty() && "notfound".equals(player.lyricsState())) lyric = "無法獲取歌詞";
+            else if (lyric.isEmpty() && "loading".equals(player.lyricsState())) lyric = "歌詞載入中…";
         }
         var cover = ThumbnailTexture.get(player.currentThumbnailUrl());
-        int coverSize = cover == null ? 0 : 32;
-        int textWidth = Math.max(cachedWidth, mc.font.width(time));
-        int boxWidth = Math.min(textWidth + 12 + coverSize, width - 8);
-        int boxHeight = Math.max((sub.isEmpty() ? 32 : 44) + (lyric.isEmpty() ? 0 : 12),
-                coverSize + 8);
+        int boxWidth = Math.min(300, width - 8);
+        int boxHeight = lyric.isEmpty() ? 62 : 76;
         if (!now.equals(lastNow)) { lastNow = now; songChangedAt = System.currentTimeMillis(); }
-        // Slide in from the right edge on song change (ease-out, 300ms).
         float slideProgress = Math.min(1f, (System.currentTimeMillis() - songChangedAt) / 380f);
         float eased = UiStyle.easeOut(slideProgress);
-        int x = width - boxWidth - 4 + (int) ((1f - eased) * (boxWidth + 8));
-        int y = 4;
-        UiStyle.panel(graphics, x, y, boxWidth, boxHeight, Math.max(0.35f, eased));
-        int tx = x + 6 + coverSize;
+        int x = width - boxWidth - 6 + (int) ((1f - eased) * (boxWidth + 12));
+        int y = 6;
+        UiStyle.roundedPanel(graphics, x, y, boxWidth, boxHeight, 14, Math.max(0.35f, eased));
+        int coverSize = 44;
         if (cover != null) {
-            // Cover thumbnails are 16:9; crop center square via UV.
-            graphics.blit(cover, x + 4, y + 4, 28, 28, 40f, 0f, 100, 100, 180, 100);
+            graphics.blit(cover, x + 9, y + 9, coverSize, coverSize, 40f, 0f, 100, 100, 180, 100);
+        } else {
+            graphics.fill(x + 9, y + 9, x + 9 + coverSize, y + 9 + coverSize, 0x55141820);
+            graphics.drawCenteredString(mc.font, "♪", x + 9 + coverSize / 2, y + 26, 0xFF9FB8A8);
         }
-        graphics.drawString(mc.font, line, tx, y + 4, 0xFFFFFF, false);
-        if (!time.isEmpty()) {
-            graphics.drawString(mc.font, time, tx, y + 16, 0xAAAAAA, false);
+        int tx = x + 9 + coverSize + 10;
+        int textW = boxWidth - (tx - x) - 12;
+        graphics.drawString(mc.font, truncate(mc, title, textW), tx, y + 10, 0xFFFFFFFF, false);
+        if (!artist.isEmpty()) {
+            graphics.drawString(mc.font, truncate(mc, artist, textW), tx, y + 23, 0xFFB8C8BE, false);
         }
-        if (!sub.isEmpty()) {
-            graphics.drawString(mc.font, sub, tx, y + 28, 0x88CCFF, false);
+        // progress bar with elapsed / remaining
+        int barY = y + 44;
+        int barX = tx;
+        int barW = textW;
+        graphics.fill(barX, barY, barX + barW, barY + 3, 0x55FFFFFF);
+        if (dur > 0) {
+            int filled = (int) (barW * Math.min(1.0, (double) pos / dur));
+            graphics.fill(barX, barY, barX + filled, barY + 3, 0xFFFFFFFF);
+            String elapsed = String.format("%d:%02d", pos / 60, pos % 60);
+            String remain = String.format("-%d:%02d", (dur - pos) / 60, (dur - pos) % 60);
+            graphics.drawString(mc.font, elapsed, barX, barY + 6, 0xFFB8C8BE, false);
+            graphics.drawString(mc.font, remain,
+                    barX + barW - mc.font.width(remain), barY + 6, 0xFFB8C8BE, false);
         }
         if (!lyric.isEmpty()) {
-            graphics.drawString(mc.font, "🎤 " + lyric, tx,
-                    y + boxHeight - 14, 0xFFE8A0, false);
-        }
-        if (dur > 0) {
-            int filled = (int) (boxWidth * Math.min(1.0, (double) pos / dur));
-            graphics.fill(x + 1, y + boxHeight - 3, x + filled, y + boxHeight - 1, 0xFF55FF88);
-            graphics.fill(x + 1, y + boxHeight - 4, x + filled, y + boxHeight - 3, 0x6655FF88);
+            graphics.drawString(mc.font, truncate(mc, "🎤 " + lyric, boxWidth - 24),
+                    x + 12, y + boxHeight - 14, 0xFFE8A0, false);
         }
       } catch (Throwable e) {
         dev.newpipemusic.NewPipeMusicMod.LOGGER.error("Overlay render failed", e);

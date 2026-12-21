@@ -18,6 +18,52 @@ public class MusicScreen extends Screen {
     private EditBox input;
     private Button pauseButton;
     private final java.util.List<Button> resultButtons = new java.util.ArrayList<>();
+    private java.util.List<dev.newpipemusic.extractor.ExtractorService.SearchHit> resultHits =
+            java.util.List.of();
+    private boolean resultSiblings;
+    private int resultScroll;
+
+    private int visibleRows() {
+        int available = height - (panelY() + BASE_H + 8);
+        return Math.max(1, Math.min(8, available / 22));
+    }
+
+    private void rebuildResults() {
+        resultButtons.forEach(this::removeWidget);
+        resultButtons.clear();
+        int rows = visibleRows();
+        resultScroll = Math.max(0, Math.min(resultScroll,
+                Math.max(0, resultHits.size() - rows)));
+        int cx = width / 2, top = panelY();
+        int w = Math.min(420, panelW() - 32);
+        for (int row = 0; row < rows && resultScroll + row < resultHits.size(); row++) {
+            var hit = resultHits.get(resultScroll + row);
+            String label = resultSiblings
+                    ? "🔀 " + hit.title() + (hit.uploader() == null || hit.uploader().isBlank()
+                            ? "" : " - " + hit.uploader())
+                    : (resultScroll + row + 1) + ". " + hit.title();
+            if (label.length() > 52) label = label.substring(0, 51) + "…";
+            Button b = Button.builder(Component.literal(label), btn -> {
+                        if (resultSiblings) MusicPlayer.get().switchSource(hit.url());
+                        else if (Screen.hasShiftDown()) MusicPlayer.get().enqueue(hit.url());
+                        else MusicPlayer.get().play(hit.url());
+                    }).bounds(cx - w / 2, top + BASE_H + 4 + row * 22, w, 20).build();
+            resultButtons.add(b);
+            addRenderableWidget(b);
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (!resultHits.isEmpty()) {
+            int next = resultScroll - (int) Math.signum(delta);
+            next = Math.max(0, Math.min(next,
+                    Math.max(0, resultHits.size() - visibleRows())));
+            if (next != resultScroll) { resultScroll = next; rebuildResults(); }
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
     private long openedAt;
     private boolean settingsMode;
     private double dragFraction = -1;
@@ -34,7 +80,7 @@ public class MusicScreen extends Screen {
 
     private int panelW() { return Math.min(PANEL_W, Math.max(300, width - 16)); }
     private int panelX() { return width / 2 - panelW() / 2; }
-    private int panelY() { return Math.max(4, (height - BASE_H) / 2 - 24); }
+    private int panelY() { return Math.max(4, Math.min((height - BASE_H) / 2 - 24, height - BASE_H - 4)); }
 
     @Override
     protected void init() {
@@ -191,20 +237,10 @@ public class MusicScreen extends Screen {
                     MusicPlayer.get().reportStatus("找不到備援來源");
                     return;
                 }
-                int cx = width / 2, top = panelY();
-                int w = Math.min(420, panelW() - 32);
-                for (int i = 0; i < hits.size(); i++) {
-                    var hit = hits.get(i);
-                    String label = "🔀 " + hit.title()
-                            + (hit.uploader() == null || hit.uploader().isBlank()
-                                    ? "" : " - " + hit.uploader());
-                    if (label.length() > 52) label = label.substring(0, 51) + "…";
-                    Button b = Button.builder(Component.literal(label),
-                                    btn -> MusicPlayer.get().switchSource(hit.url()))
-                            .bounds(cx - w / 2, top + BASE_H + 4 + i * 22, w, 20).build();
-                    resultButtons.add(b);
-                    addRenderableWidget(b);
-                }
+                resultHits = hits;
+                resultSiblings = true;
+                resultScroll = 0;
+                rebuildResults();
             }));
     }
 
@@ -227,17 +263,10 @@ public class MusicScreen extends Screen {
                     MusicPlayer.get().reportStatus("搜尋不到結果");
                     return;
                 }
-                int cx = width / 2, top = panelY();
-                for (int i = 0; i < hits.size(); i++) {
-                    var hit = hits.get(i);
-                    String label = (i + 1) + ". " + hit.title();
-                    if (label.length() > 52) label = label.substring(0, 51) + "…";
-                    Button b = Button.builder(Component.literal(label),
-                                    btn -> { if (Screen.hasShiftDown()) MusicPlayer.get().enqueue(hit.url()); else MusicPlayer.get().play(hit.url()); })
-                            .bounds(cx - 210, top + BASE_H + 4 + i * 22, 420, 20).build();
-                    resultButtons.add(b);
-                    addRenderableWidget(b);
-                }
+                resultHits = hits;
+                resultSiblings = false;
+                resultScroll = 0;
+                rebuildResults();
             }));
     }
 
