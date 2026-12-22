@@ -11,7 +11,7 @@ authors="syuankai, Sorihiko (UI)"
 displayURL="https://github.com/syuankai/Dango-Music-with-YSC"
 logoFile="assets/dangomusic/icon.png"
 description='''
-YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from DangoMusic (GPL-3.0-or-later).
+YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from miusplayer (GPL-3.0-or-later).
 '''
 
 [[mixins]]

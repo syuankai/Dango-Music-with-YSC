@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Minecraft **1.20.1 Forge** 音樂播放器模組。在遊戲裡搜尋、播放
+Minecraft 音樂播放器模組。支援版本：1.20.1 (Forge/Fabric)、1.21.1 / 1.21.10 / 1.21.11 (NeoForge/Fabric)、26.1.2 / 26.2 / 26.3 (NeoForge/Fabric)。在遊戲裡搜尋、播放
 YouTube / SoundCloud，同步你的 Spotify 播放清單（配對到 YouTube
 播放），附同步歌詞與封面。
 
@@ -96,9 +96,9 @@ Minecraft 風格版在 `minecraft-style/`，用 JDK 17 建置。
 - **Architectury Loom、Shadow、Kotlin、Gradle** 等建置工具的維護者
 - 以及所有上游函式庫與工具的開發者，沒有你們就沒有這個模組
 
-另外鳴謝 **AI 技術**：本專案由作者與 AI 助手 **Muse**
+另外鳴謝 **AI 技術**：本專案由作者與 AI 助手 **Muse**（Meta）
 一起開發——寫程式、除錯、審查、文件，幾乎每個版本都有它的份。
-燒了超多Token。
+謝謝它陪我們燒掉一整個晚上的 token。🐱
 
 ## 授權
 

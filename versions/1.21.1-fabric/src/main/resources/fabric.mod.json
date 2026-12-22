@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "id": "dangomusic",
   "version": "${version}",
-  "name": "Dango Music",
-  "description": "A NetEase Cloud Music player inside Minecraft: liquid-glass player, 3D lyrics, song card, Dynamic Island and Listen Together.",
-  "authors": ["Sorihiko"],
+  "name": "miusplayer",
+  "description": "YouTube / Spotify / SoundCloud music player inside Minecraft, UI adapted from DangoMusic (GPL-3.0).",
+  "authors": ["syuankai, Sorihiko (UI)"],
   "contact": {
-    "homepage": "https://github.com/Sorihiko/DangoMusic",
-    "sources": "https://github.com/Sorihiko/DangoMusic",
-    "issues": "https://github.com/Sorihiko/DangoMusic/issues"
+    "homepage": "https://github.com/syuankai/Dango-Music-with-YSC",
+    "sources": "https://github.com/syuankai/Dango-Music-with-YSC",
+    "issues": "https://github.com/syuankai/Dango-Music-with-YSC/issues"
   },
   "license": "GPL-3.0",
   "icon": "assets/dangomusic/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["me.sorihiko.dango.fabric.DangoMusicFabric"]
+    "client": ["me.sorihiko.dango.fabric.miusplayerFabric"]
   },
   "mixins": ["dangomusic.mixins.json"],
   "depends": {

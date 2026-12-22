@@ -12,7 +12,7 @@ displayURL="https://github.com/syuankai/miusplayer"
 logoFile="assets/dangomusic/icon.png"
 displayTest="IGNORE_ALL_VERSION"
 description='''
-YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from DangoMusic (GPL-3.0).
+YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from miusplayer (GPL-3.0).
 '''
 
 [[dependencies.dangomusic]]

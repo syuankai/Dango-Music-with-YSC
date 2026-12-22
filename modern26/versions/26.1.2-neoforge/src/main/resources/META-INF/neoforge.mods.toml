@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0"
+issueTrackerURL="https://github.com/syuankai/Dango-Music-with-YSC/issues"
+
+[[mods]]
+modId="dangomusic"
+version="${version}"
+displayName="miusplayer"
+authors="syuankai, Sorihiko (UI)"
+displayURL="https://github.com/syuankai/Dango-Music-with-YSC"
+logoFile="assets/dangomusic/icon.png"
+description='''
+YouTube / Spotify / SoundCloud music player inside Minecraft, UI adapted from DangoMusic (GPL-3.0).
+'''
+
+[[mixins]]
+config="dangomusic.mixins.json"
+
+[[dependencies.dangomusic]]
+modId="neoforge"
+type="required"
+versionRange="[26.1,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.dangomusic]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_range}"
+ordering="NONE"
+side="CLIENT"

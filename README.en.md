@@ -2,7 +2,7 @@
 
 [繁體中文](README.md)
 
-A Minecraft **1.20.1 Forge** music player mod. Search and play
+A Minecraft music player mod. Supported: 1.20.1 (Forge/Fabric), 1.21.1 / 1.21.10 / 1.21.11 (NeoForge/Fabric), 26.1.2 / 26.2 / 26.3 (NeoForge/Fabric). Search and play
 YouTube / SoundCloud in-game, sync your Spotify playlists
 (matched to YouTube for playback), with synced lyrics and cover art.
 
