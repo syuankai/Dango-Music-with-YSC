@@ -545,3 +545,11 @@ Paste Client ID	貼上 Client ID
 2. After approving, paste the redirect URL back (127.0.0.1:43821/callback?code=…)	2. 同意後把跳轉網址貼回來（127.0.0.1:43821/callback?code=…）
 Paste the full URL or code	貼上完整網址或 code
 3. Log in	3. 登入
+Saved	儲存
+Saved playlists	儲存的歌單
+Save	儲存
+Paste a Spotify / YouTube playlist link	貼上 Spotify / YouTube 播放清單連結
+No saved playlists yet	還沒有儲存的歌單
+Saved playlist: %s	已儲存歌單：%s
+Already saved, updated: %s	已經儲存過了，已更新：%s
+Removed saved playlist: %s	已刪除儲存的歌單：%s

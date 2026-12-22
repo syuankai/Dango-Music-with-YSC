@@ -41,7 +41,11 @@ Both share the same source logic: **YouTube + SoundCloud**
   nothing downloaded), no login needed
 - **Spotify public links, no login**: paste a public playlist / album /
   track link into any search box; tracks are parsed and matched to
-  YouTube for playback
+  YouTube for playback (YouTube playlist links work too)
+- **Saved playlists**: paste a Spotify / YouTube playlist link in the
+  Playlists page's Saved tab to store it locally
+  (`config/dangomusic/saved-playlists.json`); it survives restarts and
+  re-reads the latest tracks when opened
 - Spotify account sync with your own Client ID (PKCE): playlists,
   liked songs, and albums, matched to YouTube, Spotube-style
   (the official API has a Premium limitation — see below)
@@ -64,8 +68,9 @@ the track list, and matches each track to YouTube. No account or
 Client ID required.
 
 Limitations: public playlists only; the embed may only expose roughly
-the first 100 tracks; parsed playlists live for the current game
-session only, so re-paste after restarting.
+the first 100 tracks; playlists parsed from the search box live for the
+current game session only — save the link in the Playlists page's Saved
+tab to keep it across restarts.
 
 ### Account sync: official Web API (Premium limitation)
 

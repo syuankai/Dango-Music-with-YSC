@@ -81,12 +81,15 @@ object MiusSources {
         }
     }
 
-    private fun publicPlaylistCards(): List<NeteasePlaylist> =
-        synchronized(publicPlaylistOrder) { publicPlaylistOrder.toList() }.mapNotNull { id ->
-            publicPlaylists[id]?.let {
+    private fun publicPlaylistCards(): List<NeteasePlaylist> {
+        // 已儲存的公開清單在「儲存的歌單」分頁就有，不在收藏分頁重複出現
+        val savedIds = SavedPlaylists.spotifyRefIds()
+        return synchronized(publicPlaylistOrder) { publicPlaylistOrder.toList() }.mapNotNull { id ->
+            publicPlaylists[id]?.takeIf { it.spotifyId !in savedIds }?.let {
                 NeteasePlaylist(id, it.name, it.tracks.size, it.coverUrl, false, album = it.type == "album")
             }
         }
+    }
 
     /**
      * If [query] is a Spotify playlist/album/track link, fetch it via the
@@ -103,6 +106,119 @@ object MiusSources {
         val result = await(SpotifyPublic.fetch(ref), 30, "讀取 Spotify 連結逾時，稍後再試一次")
         val tracks = result.tracks().map { toTrack(it, MusicSource.SPOTIFY) }
         if (ref.type() != "track") rememberPublicPlaylist(result, tracks)
+        return tracks
+    }
+
+    // ---------------------------------------------------------------- 儲存的歌單（用網址，存本地）
+
+    /** YouTube 播放清單連結：youtube.com / music.youtube.com / youtu.be 帶 list= */
+    private val youtubePlaylistLink = Regex(
+        """(?i)(?:youtube\.com|youtube-nocookie\.com|youtu\.be)/[^\s]*?[?&]list=([A-Za-z0-9_-]+)""")
+
+    /** 從貼上的文字抓 YouTube 播放清單 ID；不是這種連結回 null，私人清單直接報錯 */
+    private fun youtubeListId(input: String): String? {
+        val id = youtubePlaylistLink.find(input.trim())?.groupValues?.get(1) ?: return null
+        if (id == "WL" || id == "LL") {
+            throw SourceAccessException("這是私人清單（稍後觀看／喜歡的影片），沒辦法用連結讀取")
+        }
+        if (id.length !in 10..64) throw SourceAccessException("YouTube 播放清單連結看起來不完整，請複製完整的分享連結再試一次")
+        return id
+    }
+
+    /**
+     * 搜尋欄貼 YouTube 播放清單連結：直接回清單曲目（和 Spotify 公開連結一樣）。
+     * 回 null 表示不是這種連結，照常搜尋。
+     */
+    private fun youtubeLinkTracks(query: String): List<NeteaseTrack>? {
+        val listId = youtubeListId(query) ?: return null
+        val result = await(
+            ExtractorService.playlistInfo("https://www.youtube.com/playlist?list=$listId"),
+            45, "讀取 YouTube 播放清單逾時，稍後再試一次")
+        return result.tracks().map { toTrack(it, MusicSource.YOUTUBE) }
+    }
+
+    /** 搜尋欄貼的是播放清單連結（Spotify 公開清單／專輯／單曲、YouTube 清單）就直接給曲目 */
+    private fun playlistLinkTracks(query: String): List<NeteaseTrack>? =
+        spotifyLinkTracks(query) ?: youtubeLinkTracks(query)
+
+    /** 已儲存歌單的曲目快取（5 分鐘）：開啟時先給快取，過期才重讀來源 */
+    private class SavedTracks(val at: Long, val tracks: List<NeteaseTrack>)
+    private val savedTracksCache = ConcurrentHashMap<Long, SavedTracks>()
+
+    fun savedPlaylistCards(): List<NeteasePlaylist> = SavedPlaylists.cards()
+
+    /**
+     * 用網址儲存一張播放清單：先真的讀一次來源（驗證連結有效、拿到名稱／封面），
+     * 成功才寫進本地。回傳卡片和是不是新儲存的。會聯網，在背景執行緒呼叫。
+     */
+    fun savePlaylistByUrl(input: String): Pair<NeteasePlaylist, Boolean> {
+        val text = input.trim()
+        if (text.isEmpty()) throw SourceAccessException("請先貼上 Spotify 或 YouTube 播放清單連結")
+        val spotifyRef = try {
+            SpotifyPublic.detect(text)
+        } catch (e: RuntimeException) {
+            throw SourceAccessException(e.message ?: "Spotify 連結不正確")
+        }
+        if (spotifyRef != null) {
+            if (spotifyRef.type() == "track") {
+                throw SourceAccessException("這是 Spotify 單曲連結；儲存歌單請貼播放清單或專輯連結")
+            }
+            val result = await(SpotifyPublic.fetch(spotifyRef), 30, "讀取 Spotify 連結逾時，稍後再試一次")
+            val tracks = result.tracks().map { toTrack(it, MusicSource.SPOTIFY) }
+            if (tracks.isEmpty()) throw SourceAccessException("這個 Spotify 清單讀不到歌曲（可能不是公開的）")
+            val kind = if (spotifyRef.type() == "album") SavedPlaylists.KIND_SPOTIFY_ALBUM
+                else SavedPlaylists.KIND_SPOTIFY_PLAYLIST
+            val (entry, isNew) = SavedPlaylists.put(kind, spotifyRef.id(), result.name(), result.coverUrl(), tracks.size)
+            savedTracksCache[entry.id] = SavedTracks(System.currentTimeMillis(), tracks)
+            return entry.card() to isNew
+        }
+        val listId = youtubeListId(text)
+            ?: throw SourceAccessException("只支援 Spotify（open.spotify.com）或 YouTube（youtube.com/…list=…）播放清單連結")
+        val result = await(
+            ExtractorService.playlistInfo("https://www.youtube.com/playlist?list=$listId"),
+            45, "讀取 YouTube 播放清單逾時，稍後再試一次")
+        val tracks = result.tracks().map { toTrack(it, MusicSource.YOUTUBE) }
+        if (tracks.isEmpty()) throw SourceAccessException("這個 YouTube 播放清單讀不到歌曲（可能不是公開的）")
+        val count = if (result.streamCount() > tracks.size) result.streamCount().toInt() else tracks.size
+        val (entry, isNew) = SavedPlaylists.put(
+            SavedPlaylists.KIND_YOUTUBE, listId,
+            result.name().ifBlank { "YouTube 播放清單" }, result.coverUrl(), count)
+        savedTracksCache[entry.id] = SavedTracks(System.currentTimeMillis(), tracks)
+        return entry.card() to isNew
+    }
+
+    fun removeSavedPlaylist(id: Long): Boolean {
+        savedTracksCache.remove(id)
+        return SavedPlaylists.remove(id)
+    }
+
+    /**
+     * 已儲存歌單的曲目（任何音源頁面開啟都走這裡，因為儲存的清單不分音源）。
+     * 不是已儲存的歌單回 null，讓呼叫端走原本的路。
+     */
+    private fun savedPlaylistTracks(id: Long): List<NeteaseTrack>? {
+        val entry = SavedPlaylists.find(id) ?: return null
+        savedTracksCache[id]?.let {
+            if (System.currentTimeMillis() - it.at < 5 * 60_000L) return it.tracks
+        }
+        val tracks = when (entry.kind) {
+            SavedPlaylists.KIND_YOUTUBE -> {
+                val result = await(ExtractorService.playlistInfo(entry.url), 45, "讀取 YouTube 播放清單逾時，稍後再試一次")
+                SavedPlaylists.refreshMeta(id, result.name(), result.coverUrl(),
+                    if (result.streamCount() > result.tracks().size) result.streamCount().toInt() else result.tracks().size)
+                result.tracks().map { toTrack(it, MusicSource.YOUTUBE) }
+            }
+            else -> {
+                val type = if (entry.album) "album" else "playlist"
+                val result = await(
+                    SpotifyPublic.fetch(SpotifyPublic.Ref(type, entry.refId)),
+                    30, "讀取 Spotify 連結逾時，稍後再試一次")
+                SavedPlaylists.refreshMeta(id, result.name(), result.coverUrl(), result.tracks().size)
+                result.tracks().map { toTrack(it, MusicSource.SPOTIFY) }
+            }
+        }
+        if (tracks.isEmpty()) throw SourceAccessException("這個播放清單讀不到歌曲（可能已改成私人或被刪除）")
+        savedTracksCache[id] = SavedTracks(System.currentTimeMillis(), tracks)
         return tracks
     }
 
@@ -192,7 +308,7 @@ object MiusSources {
     val youtube = object : MusicSourceApi {
         override val source = MusicSource.YOUTUBE
         override fun search(query: String): List<NeteaseTrack> =
-            spotifyLinkTracks(query)
+            playlistLinkTracks(query)
                 ?: await(ExtractorService.search(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
@@ -209,13 +325,14 @@ object MiusSources {
             "華語排行榜" to "華語歌曲 排行榜 熱門",
             "全球熱門" to "global top songs chart",
         )
-        override fun playlistTracks(id: Long): List<NeteaseTrack> = shelfTracks(id, source)
+        override fun playlistTracks(id: Long): List<NeteaseTrack> =
+            savedPlaylistTracks(id) ?: shelfTracks(id, source)
     }
 
     val soundcloud = object : MusicSourceApi {
         override val source = MusicSource.SOUNDCLOUD
         override fun search(query: String): List<NeteaseTrack> =
-            spotifyLinkTracks(query)
+            playlistLinkTracks(query)
                 ?: await(ExtractorService.soundCloudSearchHits(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
@@ -229,7 +346,8 @@ object MiusSources {
             "SoundCloud 趨勢" to "trending",
             "Hip-Hop" to "hip hop",
         )
-        override fun playlistTracks(id: Long): List<NeteaseTrack> = shelfTracks(id, source)
+        override fun playlistTracks(id: Long): List<NeteaseTrack> =
+            savedPlaylistTracks(id) ?: shelfTracks(id, source)
     }
 
     val spotify = object : MusicSourceApi {
@@ -237,7 +355,7 @@ object MiusSources {
         // Search via Spotify Web API; playback matched to YouTube on play.
         override fun search(query: String): List<NeteaseTrack> = try {
             // Public playlist/album/track links work without login.
-            spotifyLinkTracks(query)
+            playlistLinkTracks(query)
                 ?: await(SpotifyAccount.searchTracks(query), 30).map { toTrack(it, source) }
         } catch (e: Exception) {
             throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 搜尋失敗")
@@ -270,6 +388,7 @@ object MiusSources {
             return publicCards + synced
         }
         override fun playlistTracks(id: Long): List<NeteaseTrack> {
+            savedPlaylistTracks(id)?.let { return it }
             publicPlaylists[id]?.let { return it.tracks }
             spotifyAlbums[id]?.let { albumId ->
                 return await(SpotifyAccount.albumTracks(albumId), 30).map { toTrack(it, source) }

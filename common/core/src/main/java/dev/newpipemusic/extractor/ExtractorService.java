@@ -205,8 +205,23 @@ public final class ExtractorService {
         return input.trim();
     }
 
+    /** A YouTube playlist's display info plus its items (paginated, cap 100). */
+    public record PlaylistResult(String name, String coverUrl,
+                                 java.util.List<SearchHit> tracks, long streamCount) {
+        public PlaylistResult {
+            name = name == null ? "" : name;
+            coverUrl = coverUrl == null ? "" : coverUrl;
+            tracks = tracks == null ? java.util.List.of() : tracks;
+        }
+    }
+
     /** Fetch a YouTube playlist's items (paginated, cap 100) as title+url hits. */
     public static CompletableFuture<java.util.List<SearchHit>> playlist(String url) {
+        return playlistInfo(url).thenApply(PlaylistResult::tracks);
+    }
+
+    /** Fetch a YouTube playlist with its name/cover (for saved-playlist cards). */
+    public static CompletableFuture<PlaylistResult> playlistInfo(String url) {
         return CompletableFuture.supplyAsync(() -> {
             ensureInit();
             try {
@@ -227,8 +242,23 @@ public final class ExtractorService {
                     collectPlaylistItems(more.getItems(), hits, seen);
                     page = more.getNextPage();
                 }
-                if (hits.isEmpty()) throw new RuntimeException("播放清單是空的或無法讀取");
-                return hits;
+                if (hits.isEmpty()) throw new RuntimeException("播放清單是空的或無法讀取（私人清單讀不到）");
+                String cover = "";
+                try {
+                    var thumbs = info.getThumbnails();
+                    if (thumbs != null) {
+                        cover = thumbs.stream()
+                                .filter(i -> i.getUrl() != null && !i.getUrl().isBlank())
+                                .min(java.util.Comparator.comparingInt(i -> {
+                                    int w = i.getWidth();
+                                    return w <= 0 ? 9999 : Math.abs(w - 320);
+                                }))
+                                .map(org.schabi.newpipe.extractor.Image::getUrl).orElse("");
+                    }
+                } catch (Exception ignored) { }
+                if (cover.isEmpty() && !hits.isEmpty()) cover = hits.get(0).coverUrl();
+                long count = info.getStreamCount() > 0 ? info.getStreamCount() : hits.size();
+                return new PlaylistResult(info.getName(), cover, hits, count);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new RuntimeException(friendly(e), e); }
         }, EXECUTOR);
@@ -244,7 +274,8 @@ public final class ExtractorService {
                     || name.startsWith("[Private") || name.startsWith("[Deleted")) continue;
             String songUrl = normalizeYouTubeUrl(item.getUrl() == null ? "" : item.getUrl());
             if (!songUrl.contains("watch?v=") || !seen.add(songUrl)) continue;
-            hits.add(new SearchHit(name, item.getUploaderName(), songUrl));
+            hits.add(new SearchHit(name, item.getUploaderName(), songUrl,
+                    thumbOf(item), Math.max(0, item.getDuration())));
         }
     }
 

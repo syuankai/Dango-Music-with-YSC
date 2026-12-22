@@ -36,6 +36,15 @@ internal class PlaylistRail(private val screen: MusicScreen) {
     var filterRect = LayoutBounds()
         private set
 
+    // 「儲存的歌單」分頁：貼網址儲存的輸入框（樣式和上面的篩選框同一套）
+    var urlText = ""
+    var urlFocused = false
+    var urlRect = LayoutBounds()
+        private set
+    /** 送出儲存的網址和當時的序號：成功了（序號變了）才把輸入框清掉 */
+    private var pendingUrl = ""
+    private var seenSavedSerial = 0
+
     // 平滑滚动（逻辑像素）
     private var target = 0f
     private var pos = 0f
@@ -65,6 +74,7 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         target = 0f
         pos = 0f
         if (i == 2) Library.loadAlbums(retry = true)
+        if (i == 3) Library.loadSavedPlaylists()
     }
 
     fun scroll(wheel: Int) {
@@ -80,19 +90,19 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         val x = rail.x + 8f
         val iw = rail.width - 16f
 
-        // 创建 / 收藏 / 专辑
-        val tab = s.libraryTab.coerceIn(0, 2)
+        // 创建 / 收藏 / 专辑 / 儲存的歌單
+        val tab = s.libraryTab.coerceIn(0, 3)
         val seg = LayoutBounds(x, rail.y + 8f, iw, 28f)
         ui.card(seg, Theme.CARD, 10f)
-        val segW = (seg.width - 4f) / 3f
+        val segW = (seg.width - 4f) / 4f
         if (tabSnap) {
             tabPill.x = tab.toFloat()
             tabPill.v = 0f
             tabSnap = false
         }
-        val tp = tabPill.tick(tab.toFloat()).coerceIn(-0.06f, 2.06f)
+        val tp = tabPill.tick(tab.toFloat()).coerceIn(-0.06f, 3.06f)
         Theme.drawSelection(ctx, LayoutBounds(seg.x + 2f + tp * segW, seg.y + 2f, segW, seg.height - 4f), 8f)
-        val labels = listOf(I18n.text("Created"), I18n.text("Subscribed"), I18n.text("Albums"))
+        val labels = listOf(I18n.text("Created"), I18n.text("Subscribed"), I18n.text("Albums"), I18n.text("Saved"))
         labels.forEachIndexed { i, label ->
             val b = LayoutBounds(seg.x + 2f + i * segW, seg.y + 2f, segW, seg.height - 4f)
             val on = (1f - kotlin.math.abs(tp - i)).coerceIn(0f, 1f)
@@ -127,6 +137,52 @@ internal class PlaylistRail(private val screen: MusicScreen) {
             ui.hits.add(ui.hits.size - 1, xb to { filterText = "" })     // 优先于筛选框本身
         }
 
+        // 「儲存的歌單」：標題 + 貼網址的輸入框 + 儲存膠囊按鈕（輸入框比照篩選框、按鈕用 ui.pill）
+        var listTop = filterRect.bottom + 8f
+        if (tab == 3) {
+            Library.loadSavedPlaylists()
+            if (Library.savedSerial != seenSavedSerial) {
+                seenSavedSerial = Library.savedSerial
+                if (urlText.trim() == pendingUrl) urlText = ""
+            }
+            ui.text(I18n.text("Saved playlists"), x + 4f, filterRect.bottom + 10f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
+            val count = Library.savedPlaylists?.size ?: 0
+            if (count > 0) {
+                val countText = count.toString()
+                ui.text(countText, x + iw - 4f - ui.width(countText, 11f), filterRect.bottom + 11f, 11f, Theme.TEXT_TERTIARY)
+            }
+            val inputY = filterRect.bottom + 32f
+            urlRect = LayoutBounds(x, inputY, iw - 64f, 28f)
+            ui.card(urlRect, if (urlFocused) Theme.CARD_HOVER else Theme.CARD, 14f)
+            if (urlFocused) ctx.drawShape(urlRect, ShapeStyle(Color(0f, 0f, 0f, 0f), 14f, 1f, RED))
+            val urlPlaceholder = urlText.isEmpty() && !urlFocused
+            val urlMaxW = urlRect.width - 20f - (if (urlText.isNotEmpty()) 18f else 0f)
+            var urlShown = if (urlPlaceholder)
+                ui.trim(I18n.text("Paste a Spotify / YouTube playlist link"), urlMaxW, 11f)
+            else urlText + if (urlFocused && caretVisible()) "|" else ""
+            while (!urlPlaceholder && urlShown.length > 1 && ui.width(urlShown, 11f) > urlMaxW) urlShown = urlShown.substring(1)
+            ui.text(urlShown, urlRect.x + 10f, urlRect.y + 9f, 11f, if (urlPlaceholder) Theme.TEXT_TERTIARY else Theme.TEXT_PRIMARY)
+            ui.hits += urlRect to {
+                screen.blurTextFields()
+                urlFocused = true
+            }
+            if (urlText.isNotEmpty()) {
+                val xb = LayoutBounds(urlRect.right - 23f, urlRect.y + 5f, 18f, 18f)
+                if (ui.hover(xb)) ctx.drawShape(xb, ShapeStyle(Theme.CARD_HOVER, 9f))
+                ui.icon("×", xb.x + 9f, xb.y + 9f, 11f, Theme.TEXT_SECONDARY)
+                ui.hits.add(ui.hits.size - 1, xb to { urlText = "" })     // 优先于輸入框本身
+            }
+            val canSave = urlText.isNotBlank() && !Library.savingPlaylist
+            ui.pill(
+                LayoutBounds(x + iw - 56f, inputY, 56f, 28f),
+                if (canSave) RED else Color(1f, 1f, 1f, 0.12f),
+                if (Library.savingPlaylist) "…" else I18n.text("Save"),
+            ) { submitSave() }
+            listTop = inputY + 36f
+        } else {
+            urlRect = LayoutBounds()
+        }
+
         val source = MusicSources.selected
         val cloudId = CloudDrives.id(source)
         val all = Library.playlists.filterNot { it.id == cloudId }
@@ -136,18 +192,22 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         val list = when (tab) {
             0 -> all.filter { it.owned && match(it) }
             1 -> all.filter { !it.owned && !it.album && match(it) }   // 酷狗收藏的专辑也混在歌单列表里
-            else -> Library.albums.orEmpty().filter(::match)
+            2 -> Library.albums.orEmpty().filter(::match)
+            else -> Library.savedPlaylists.orEmpty().filter(::match)
         }
 
-        area = LayoutBounds(rail.x + 4f, filterRect.bottom + 8f, rail.width - 8f, rail.bottom - 6f - (filterRect.bottom + 8f))
+        area = LayoutBounds(rail.x + 4f, listTop, rail.width - 8f, rail.bottom - 6f - listTop)
         val rowH = 34f
         val cloud = if (tab == 0 && key.isEmpty()) CloudDrives.entry(source) else null
         if (list.isEmpty()) {
             // 提示写在云盘那一行的下面，不和它叠在一起
             val my = area.y + (if (cloud != null) rowH else 0f)
             val loggedIn = source != MusicSource.SPOTIFY || dev.newpipemusic.extractor.SpotifyAccount.isLoggedIn()
-            val loading = if (tab == 2) Library.albumsLoading else Library.playlistsLoading
+            val loading = if (tab == 2) Library.albumsLoading else if (tab == 3) Library.savedPlaylists == null else Library.playlistsLoading
             val msg = when {
+                tab == 3 && loading -> I18n.text("Loading...")
+                tab == 3 && key.isNotEmpty() -> I18n.text("No playlists")
+                tab == 3 -> I18n.text("No saved playlists yet")
                 tab == 2 && !MusicSources.api(source).hasSavedAlbums -> I18n.text("Saved albums aren't available for this source")
                 loading -> I18n.text("Loading...")
                 !loggedIn -> I18n.text("Log in to Spotify to see your playlists")
@@ -171,7 +231,7 @@ internal class PlaylistRail(private val screen: MusicScreen) {
                 target = idx * rowH - (area.height - rowH) / 2f
                 pos = target.coerceIn(0f, maxScroll)
             }
-            if (idx >= 0 || !(if (tab == 2) Library.albumsLoading else Library.playlistsLoading)) revealId = null
+            if (idx >= 0 || !(if (tab == 2) Library.albumsLoading else if (tab == 3) Library.savedPlaylists == null else Library.playlistsLoading)) revealId = null
         }
         target = target.coerceIn(0f, maxScroll)
         pos = ui.approach(pos, target, 70f).coerceIn(0f, maxScroll)
@@ -193,8 +253,15 @@ internal class PlaylistRail(private val screen: MusicScreen) {
                 if (thumb != null) ui.drawCover(LayoutBounds(b.x + 8f, b.y + 5f, 22f, 22f), thumb)
                 else ui.icon(if (heart) "♥" else glyph, b.x + 19f, b.y + 16f, 13f, if (heart || active) RED else Theme.TEXT_SECONDARY)
                 val c = if (active || p.owned || p.album) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY
-                ui.text(ui.trim(p.name, b.width - 48f, 12f), b.x + 40f, b.y + 10f, 12f, c, if (active) Theme.FONT_SEMIBOLD else Theme.FONT_REGULAR)
+                ui.text(ui.trim(p.name, b.width - if (tab == 3) 72f else 48f, 12f), b.x + 40f, b.y + 10f, 12f, c, if (active) Theme.FONT_SEMIBOLD else Theme.FONT_REGULAR)
                 ui.hits += b.intersect(area) to { screen.openPlaylist(p, null, true) }
+                if (tab == 3 && (ui.hover(b) || active)) {
+                    // 刪除已儲存的歌單：× 的樣式和篩選框的清除鈕同一套
+                    val xb = LayoutBounds(b.right - 26f, b.y + 7f, 18f, 18f)
+                    if (ui.hover(xb)) ctx.drawShape(xb, ShapeStyle(Theme.CARD_HOVER, 9f))
+                    ui.icon("×", xb.x + 9f, xb.y + 9f, 11f, Theme.TEXT_SECONDARY)
+                    ui.hits.add(ui.hits.size - 1, xb.intersect(area) to { Library.removeSavedPlaylist(p) })
+                }
             }
             y += rowH
         }
@@ -214,8 +281,29 @@ internal class PlaylistRail(private val screen: MusicScreen) {
 
     }
 
+    private fun submitSave() {
+        val url = urlText.trim()
+        if (url.isEmpty() || Library.savingPlaylist) return
+        pendingUrl = url
+        Library.savePlaylistByUrl(url)
+    }
+
     /** 筛选框有焦点时的按键；返回 true 表示按键被吃掉了 */
     fun keyTyped(typedChar: Char, keyCode: Int): Boolean {
+        if (urlFocused) {
+            when {
+                keyCode == Keys.ESCAPE -> { urlText = ""; urlFocused = false }
+                keyCode == Keys.RETURN || keyCode == Keys.NUMPADENTER -> submitSave()
+                keyCode == Keys.BACK -> if (urlText.isNotEmpty()) urlText = urlText.dropLast(1)
+                DangoClient.platform.ctrlDown && keyCode == Keys.V -> {
+                    val clip = DangoClient.platform.clipboard.replace(Regex("[\\r\\n]"), " ")
+                    urlText = (urlText + clip).take(300)
+                }
+                DangoClient.platform.ctrlDown && keyCode == Keys.A -> urlText = ""
+                Keys.isAllowedChar(typedChar) -> urlText = (urlText + typedChar).take(300)
+            }
+            return true
+        }
         if (!filterFocused) return false
         when {
             keyCode == Keys.ESCAPE -> { filterText = ""; filterFocused = false }

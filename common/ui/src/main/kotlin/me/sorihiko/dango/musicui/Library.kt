@@ -40,7 +40,7 @@ internal object ScreenState {
     var libraryMode = false
     /** "歌单"标签上次看的歌单：再点标签时回到它 */
     var lastLibrary: NeteasePlaylist? = null
-    /** "歌单"标签左边列表看的是哪一组：0 = 自己创建的，1 = 收藏的歌单，2 = 收藏的专辑 */
+    /** "歌单"标签左边列表看的是哪一组：0 = 自己创建的，1 = 收藏的歌单，2 = 收藏的专辑，3 = 儲存的歌單（用網址存本地） */
     var libraryTab = 0
     /** "正在播放"页是不是展开着 */
     var nowPlaying = false
@@ -275,6 +275,67 @@ request.api.search(q)
         loadRecommend()
         if (ScreenState.page == Page.CHARTS) loadCharts()
         if (ScreenState.libraryTab == 2) loadAlbums()
+        if (ScreenState.libraryTab == 3) loadSavedPlaylists()
+    }
+
+    // ---------------------------------------------------------------- 儲存的歌單（用網址，存本地，不分音源）
+
+    /** 已儲存的歌單卡（新的在前）；null = 還沒從本地檔案讀 */
+    @Volatile var savedPlaylists: List<NeteasePlaylist>? = null
+        private set
+    @Volatile var savingPlaylist = false
+        private set
+    /** 每成功儲存一次 +1：輸入框據此把貼上的網址清掉 */
+    @Volatile var savedSerial = 0
+        private set
+
+    fun loadSavedPlaylists() {
+        if (savedPlaylists != null) return
+        worker.execute {
+            val cards = try { me.sorihiko.dango.music.MiusSources.savedPlaylistCards() }
+                catch (_: Exception) { emptyList() }
+            if (savedPlaylists == null) savedPlaylists = cards
+        }
+    }
+
+    /** 貼網址儲存：背景讀來源驗證，成功才寫本地；結果用 status 提示 */
+    fun savePlaylistByUrl(url: String) {
+        if (savingPlaylist) return
+        savingPlaylist = true
+        worker.execute {
+            try {
+                val (card, isNew) = me.sorihiko.dango.music.MiusSources.savePlaylistByUrl(url)
+                savedPlaylists = me.sorihiko.dango.music.MiusSources.savedPlaylistCards()
+                savedSerial++
+                showTemporaryStatus(
+                    me.sorihiko.dango.i18n.I18n.format(
+                        if (isNew) "Saved playlist: %s" else "Already saved, updated: %s", card.name),
+                    3_000L)
+            } catch (e: Exception) {
+                showTemporaryStatus(publicError(e), 4_000L)
+            } finally {
+                savingPlaylist = false
+            }
+        }
+    }
+
+    /** 刪除已儲存的歌單：先從列表拿掉，正開著就關掉它，背景寫檔 */
+    fun removeSavedPlaylist(playlist: NeteasePlaylist) {
+        savedPlaylists = savedPlaylists?.filterNot { it.id == playlist.id }
+        if (ScreenState.opened?.id == playlist.id) ScreenState.opened = null
+        if (ScreenState.lastLibrary?.id == playlist.id) ScreenState.lastLibrary = null
+        invalidateTracks(listOf(playlist.id))
+        worker.execute {
+            try {
+                me.sorihiko.dango.music.MiusSources.removeSavedPlaylist(playlist.id)
+                savedPlaylists = me.sorihiko.dango.music.MiusSources.savedPlaylistCards()
+            } catch (e: Exception) {
+                showTemporaryStatus(publicError(e), 4_000L)
+                savedPlaylists = me.sorihiko.dango.music.MiusSources.savedPlaylistCards()
+            }
+        }
+        showTemporaryStatus(
+            me.sorihiko.dango.i18n.I18n.format("Removed saved playlist: %s", playlist.name), 3_000L)
     }
 
     fun showStatus(message: String) { status = message }

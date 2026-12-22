@@ -38,7 +38,10 @@ Minecraft 音樂播放器模組，按 **M** 開啟。在遊戲裡搜尋、播放
 
 - 遊戲內搜尋與播放 YouTube / SoundCloud（串流，不下載檔案），不用登入
 - **Spotify 公開連結免登入**：在任一搜尋欄貼上公開播放清單／專輯／單曲
-連結，直接解析曲目並配對 YouTube 播放
+連結，直接解析曲目並配對 YouTube 播放（YouTube 播放清單連結也可以）
+- **儲存的歌單**：在播放清單頁的「儲存」分頁貼上 Spotify／YouTube
+播放清單連結就能存到本地（`config/dangomusic/saved-playlists.json`），
+重開遊戲還在，開啟時重新讀取最新曲目
 - Spotify 帳號同步（用你自己的 Client ID，PKCE 授權）：
 播放清單、紅心、專輯同步，播放配對到 YouTube，Spotube 式做法
 （官方 API 有 Premium 限制，見下方說明）
@@ -57,7 +60,8 @@ Minecraft 音樂播放器模組，按 **M** 開啟。在遊戲裡搜尋、播放
 不用帳號、不用 Client ID。
 
 限制：只支援公開清單；embed 可能只給前約 100 首；
-解析出的清單只存在本次遊戲 session，重開遊戲要重貼一次。
+搜尋欄解析出的清單只存在本次遊戲 session；想留著的話，
+到播放清單頁的「儲存」分頁貼上連結存起來，重開遊戲還在。
 
 ### 登入同步：官方 Web API（有 Premium 限制）
 

@@ -75,7 +75,7 @@ class MusicScreen(
 
     /** 有输入框在打字（搜索、筛选、房间码、代理、设置里改数值 / 颜色）：平台层据此让系统输入法可用 */
     val textInputActive: Boolean
-        get() = top.searchFocused || tracks.filterFocused || rail.filterFocused || party.codeFocused || party.proxyFocused || settings.editing || login.visible
+        get() = top.searchFocused || tracks.filterFocused || rail.filterFocused || rail.urlFocused || party.codeFocused || party.proxyFocused || settings.editing || login.visible
     private val bar = PlayerBar(this, module)
     private val np = NowPlaying(this, bar)
     private val home = HomePage(this, bar)
@@ -206,12 +206,14 @@ class MusicScreen(
 
     /** "歌单"页左边列表切到 [p] 所在的那一组（创建 / 收藏 / 专辑），选中块才有地方落 */
     private fun syncLibraryTab(p: NeteasePlaylist) {
-        val tab = if (p.album) 2 else if (p.owned || p.id == CloudDrives.id(MusicSources.selected)) 0 else 1
+        val tab = if (me.sorihiko.dango.music.SavedPlaylists.isSaved(p.id)) 3
+            else if (p.album) 2 else if (p.owned || p.id == CloudDrives.id(MusicSources.selected)) 0 else 1
         if (tab != ScreenState.libraryTab) {
             ScreenState.libraryTab = tab
             rail.reveal(p.id)
         }
-        if (p.album) Library.loadAlbums()
+        if (tab == 2) Library.loadAlbums()
+        if (tab == 3) Library.loadSavedPlaylists()
     }
 
     /** 打开这首歌所在的专辑（当前音源的歌）；"返回"回到现在这一页 */
@@ -316,6 +318,7 @@ class MusicScreen(
         top.searchFocused = false
         tracks.filterFocused = false
         rail.filterFocused = false
+        rail.urlFocused = false
         party.codeFocused = false
         party.commitProxy()
     }
@@ -705,7 +708,8 @@ class MusicScreen(
             val first = when (s.libraryTab) {
                 0 -> Library.playlists.firstOrNull { it.owned && it.id != cloud }
                 1 -> Library.playlists.firstOrNull { !it.owned && !it.album && it.id != cloud }
-                else -> Library.albums?.firstOrNull()
+                2 -> Library.albums?.firstOrNull()
+                else -> Library.savedPlaylists?.firstOrNull()
             }
             first?.let { openPlaylist(it, null, true) }
         }
@@ -815,6 +819,7 @@ class MusicScreen(
         if (hit == null || !top.isMenuHit(hit.first)) top.menuOpen = false
         if (hit == null || hit.first !== tracks.filterRect) tracks.filterFocused = false
         if (hit == null || hit.first !== rail.filterRect) rail.filterFocused = false
+        if (hit == null || hit.first !== rail.urlRect) rail.urlFocused = false
         if (hit == null || hit.first !== party.codeRect) party.codeFocused = false
         if (hit == null || hit.first !== party.proxyRect) party.commitProxy()
         // 主页的进度胶囊：最上面的点击区域就是它才开始拖（胶囊、顶栏菜单、播放栏的面板盖在上面时不算）
