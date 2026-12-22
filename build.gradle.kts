@@ -63,6 +63,10 @@ subprojects {
     }
     extensions.configure<SourceSetContainer> {
         getByName("main").resources.srcDir(shared.resolve("main/resources"))
+        // Fonts/lang live in common/*/resources; via shadow they were lost on Fabric (font load failed),
+        // so include them as main resources like shaders/icon.
+        getByName("main").resources.srcDir(rootProject.file("common/ui/src/main/resources"))
+        getByName("main").resources.srcDir(rootProject.file("common/core/src/main/resources"))
     }
     extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.toVersion(javaVersion)
@@ -73,7 +77,7 @@ subprojects {
         options.encoding = "UTF-8"
     }
 
-    // 要打进 jar 的依赖：共用代码（common/core、common/ui）以及它们用到的 Kotlin 运行库、MP3 / Ogg Vorbis 解码、二维码
+    // 要打进 jar 的依赖：共用代码（common/core、common/ui）以及它们用到的 Kotlin 运行库、MP3 / Ogg Vorbis 解码
     val shade = configurations.create("shade") {
         isCanBeResolved = true
         isCanBeConsumed = false
@@ -91,7 +95,10 @@ subprojects {
         "shade"(kotlin("stdlib"))
         "shade"("javazoom:jlayer:1.0.1")
         "shade"("org.jcraft:jorbis:0.0.17")
-        "shade"("com.google.zxing:core:3.3.3")
+        // Lavaplayer needs httpclient; vanilla/Fabric/NeoForge do NOT ship it (only Forge does).
+        // Shaded + relocated below so Forge JPMS sees no split package either.
+        "shade"("org.apache.httpcomponents:httpclient:4.5.14")
+        "shade"("commons-io:commons-io:2.13.0")
     }
 
     tasks.named<ProcessResources>("processResources") {
@@ -116,8 +123,11 @@ subprojects {
         relocate("org.jetbrains.annotations", "me.sorihiko.dango.shadow.annotations.jetbrains")
         relocate("javazoom", "me.sorihiko.dango.shadow.javazoom")
         relocate("com.jcraft", "me.sorihiko.dango.shadow.jcraft")
-        relocate("com.google.zxing", "me.sorihiko.dango.shadow.zxing")
-        exclude("org/slf4j/**", "org/apache/http/**", "org/apache/commons/**", "com/google/gson/**", "com/google/guava/**", "org/apache/logging/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
+        relocate("org.apache.http", "me.sorihiko.dango.shadow.http")
+        relocate("org.apache.commons", "me.sorihiko.dango.shadow.commons")
+        mergeServiceFiles()
+        duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+        exclude("org/slf4j/**", "com/google/gson/**", "com/google/guava/**", "org/apache/logging/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
         // Lavaplayer natives: keep desktop platforms only (all-platform jar is ~38 MB).
         // Do NOT relocate com.sedmelluq / natives: JNI names and /natives/... resources must stay.
         exclude("natives/win-x86/**", "natives/linux-x86/**", "natives/linux-arm/**",
@@ -131,6 +141,6 @@ subprojects {
     tasks.named<RemapJarTask>("remapJar") {
         inputFile.set(shadowJar.flatMap { it.archiveFile })
         archiveVersion.set("$modVersion+$mcVersion")
-        archiveClassifier.set(loader)                 // DangoMusic-<version>+1.21.1-neoforge.jar
+        archiveClassifier.set(loader)                 // miusplayer-<version>+<mc>-forge.jar
     }
 }

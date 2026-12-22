@@ -56,6 +56,8 @@ subprojects {
     }
     extensions.configure<SourceSetContainer> {
         getByName("main").resources.srcDir(shared.resolve("main/resources"))
+        getByName("main").resources.srcDir(rootProject.file("../common/ui/src/main/resources"))
+        getByName("main").resources.srcDir(rootProject.file("../common/core/src/main/resources"))
     }
     extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.toVersion(javaVersion)
@@ -89,6 +91,10 @@ subprojects {
         "shade"(kotlin("stdlib"))
         "shade"("javazoom:jlayer:1.0.1")
         "shade"("org.jcraft:jorbis:0.0.17")
+        // Lavaplayer needs httpclient; vanilla/Fabric/NeoForge do NOT ship it (only Forge does).
+        // Shaded + relocated below so Forge JPMS sees no split package either.
+        "shade"("org.apache.httpcomponents:httpclient:4.5.14")
+        "shade"("commons-io:commons-io:2.13.0")
     }
 
     tasks.named<ProcessResources>("processResources") {
@@ -117,7 +123,11 @@ subprojects {
         relocate("org.jetbrains.annotations", "me.sorihiko.dango.shadow.annotations.jetbrains")
         relocate("javazoom", "me.sorihiko.dango.shadow.javazoom")
         relocate("com.jcraft", "me.sorihiko.dango.shadow.jcraft")
-        exclude("org/slf4j/**", "org/apache/http/**", "org/apache/commons/**", "com/google/gson/**", "com/google/guava/**", "org/apache/logging/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
+        relocate("org.apache.http", "me.sorihiko.dango.shadow.http")
+        relocate("org.apache.commons", "me.sorihiko.dango.shadow.commons")
+        mergeServiceFiles()
+        duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+        exclude("org/slf4j/**", "com/google/gson/**", "com/google/guava/**", "org/apache/logging/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
         // Lavaplayer natives: desktop platforms only (parity with root build). Do NOT relocate com.sedmelluq / natives (JNI).
         exclude("natives/win-x86/**", "natives/linux-x86/**", "natives/linux-arm/**",
             "natives/linux-armhf/**", "natives/linux-aarch32/**",
