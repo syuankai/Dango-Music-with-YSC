@@ -3,6 +3,7 @@ package me.sorihiko.dango.music
 import dev.newpipemusic.extractor.ExtractorService
 import dev.newpipemusic.extractor.LyricsService
 import dev.newpipemusic.extractor.SpotifyAccount
+import dev.newpipemusic.extractor.SpotifyPublic
 import me.sorihiko.dango.lyrics.LyricLine
 import me.sorihiko.dango.lyrics.Lyrics
 import java.util.concurrent.ConcurrentHashMap
@@ -55,6 +56,55 @@ object MiusSources {
     private val spotifyAlbums = ConcurrentHashMap<Long, String>()
     private fun spotifyId(track: NeteaseTrack): String =
         if (track.nativeId.startsWith("spotify:")) track.nativeId.removePrefix("spotify:").substringBefore('|') else ""
+
+    /**
+     * Public Spotify playlist/album links pasted into search, remembered
+     * as playlist cards so they stay openable from the Spotify library
+     * without login. Session-only (not persisted); newest first.
+     */
+    private class PublicPlaylist(
+        val type: String,
+        val spotifyId: String,
+        val name: String,
+        val coverUrl: String,
+        val tracks: List<NeteaseTrack>,
+    )
+    private val publicPlaylists = ConcurrentHashMap<Long, PublicPlaylist>()
+    private val publicPlaylistOrder = java.util.Collections.synchronizedList(mutableListOf<Long>())
+
+    private fun rememberPublicPlaylist(result: SpotifyPublic.Result, tracks: List<NeteaseTrack>) {
+        val id = MusicSources.stableId(MusicSource.SPOTIFY, "public:${result.type()}:${result.id()}")
+        publicPlaylists[id] = PublicPlaylist(result.type(), result.id(), result.name(), result.coverUrl(), tracks)
+        synchronized(publicPlaylistOrder) {
+            publicPlaylistOrder.remove(id)
+            publicPlaylistOrder.add(0, id)
+        }
+    }
+
+    private fun publicPlaylistCards(): List<NeteasePlaylist> =
+        synchronized(publicPlaylistOrder) { publicPlaylistOrder.toList() }.mapNotNull { id ->
+            publicPlaylists[id]?.let {
+                NeteasePlaylist(id, it.name, it.tracks.size, it.coverUrl, false, album = it.type == "album")
+            }
+        }
+
+    /**
+     * If [query] is a Spotify playlist/album/track link, fetch it via the
+     * public embed page (no login) and return its tracks as Spotify
+     * search results; playlist/album links are also remembered as cards.
+     * Returns null for ordinary search text.
+     */
+    private fun spotifyLinkTracks(query: String): List<NeteaseTrack>? {
+        val ref = try {
+            SpotifyPublic.detect(query)
+        } catch (e: RuntimeException) {
+            throw SourceAccessException(e.message ?: "Spotify 連結不正確")
+        } ?: return null
+        val result = await(SpotifyPublic.fetch(ref), 30, "讀取 Spotify 連結逾時，稍後再試一次")
+        val tracks = result.tracks().map { toTrack(it, MusicSource.SPOTIFY) }
+        if (ref.type() != "track") rememberPublicPlaylist(result, tracks)
+        return tracks
+    }
 
     /** Shelf cover cache: query -> first result thumbnail (fetched once). */
     private val shelfCovers = ConcurrentHashMap<String, String>()
@@ -142,7 +192,8 @@ object MiusSources {
     val youtube = object : MusicSourceApi {
         override val source = MusicSource.YOUTUBE
         override fun search(query: String): List<NeteaseTrack> =
-            await(ExtractorService.search(query), 45).map { toTrack(it, source) }
+            spotifyLinkTracks(query)
+                ?: await(ExtractorService.search(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override fun recommend(): List<NeteasePlaylist> = shelves(source,
@@ -164,7 +215,8 @@ object MiusSources {
     val soundcloud = object : MusicSourceApi {
         override val source = MusicSource.SOUNDCLOUD
         override fun search(query: String): List<NeteaseTrack> =
-            await(ExtractorService.soundCloudSearchHits(query), 45).map { toTrack(it, source) }
+            spotifyLinkTracks(query)
+                ?: await(ExtractorService.soundCloudSearchHits(query), 45).map { toTrack(it, source) }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override fun recommend(): List<NeteasePlaylist> = shelves(source,
@@ -184,28 +236,41 @@ object MiusSources {
         override val source = MusicSource.SPOTIFY
         // Search via Spotify Web API; playback matched to YouTube on play.
         override fun search(query: String): List<NeteaseTrack> = try {
-            await(SpotifyAccount.searchTracks(query), 30).map { toTrack(it, source) }
+            // Public playlist/album/track links work without login.
+            spotifyLinkTracks(query)
+                ?: await(SpotifyAccount.searchTracks(query), 30).map { toTrack(it, source) }
         } catch (e: Exception) {
             throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 搜尋失敗")
         }
         override fun songUrl(track: NeteaseTrack): NeteaseApi.SongUrl? = resolveUrl(track)
         override fun lyrics(track: NeteaseTrack): Lyrics? = lrclib(track)
         override val libraryWarning: String
-            get() = if (SpotifyAccount.isLoggedIn()) "" else "Spotify 尚未登入（點左上角登入）"
+            get() = if (SpotifyAccount.isLoggedIn()) ""
+                else "Spotify 尚未登入（點左上角登入）；也可以在搜尋欄貼上公開播放清單／專輯連結，免登入播放"
         override fun playlists(): List<NeteasePlaylist> {
-            if (!SpotifyAccount.isLoggedIn()) return emptyList()
+            // Remembered public-link cards show even when not logged in.
+            val publicCards = publicPlaylistCards()
+            if (!SpotifyAccount.isLoggedIn()) return publicCards
             val hits = try { await(SpotifyAccount.myPlaylists(), 30) } catch (e: Exception) {
                 throw SourceAccessException(e.cause?.message ?: e.message ?: "Spotify 同步失敗")
             }
             me.sorihiko.dango.DangoLogger.info("Spotify playlists for UI: {}", hits.size)
-            return hits.map { hit ->
-                val id = MusicSources.stableId(source, "playlist:" + hit.url())
-                spotifyPlaylists[id] = hit.url()
-                // uploader marker from SpotifyAccount: "owned" = own playlist
-                NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), hit.uploader() == "owned")
-            }
+            val rememberedPlaylistIds = publicPlaylists.values
+                .filter { it.type == "playlist" }.map { it.spotifyId }.toSet()
+            val synced = hits
+                // A pasted public playlist that is also in the account
+                // would otherwise appear twice; the remembered card wins.
+                .filter { it.url() !in rememberedPlaylistIds }
+                .map { hit ->
+                    val id = MusicSources.stableId(source, "playlist:" + hit.url())
+                    spotifyPlaylists[id] = hit.url()
+                    // uploader marker from SpotifyAccount: "owned" = own playlist
+                    NeteasePlaylist(id, hit.title(), 0, hit.coverUrl(), hit.uploader() == "owned")
+                }
+            return publicCards + synced
         }
         override fun playlistTracks(id: Long): List<NeteaseTrack> {
+            publicPlaylists[id]?.let { return it.tracks }
             spotifyAlbums[id]?.let { albumId ->
                 return await(SpotifyAccount.albumTracks(albumId), 30).map { toTrack(it, source) }
             }
