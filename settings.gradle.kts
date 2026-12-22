@@ -16,7 +16,7 @@ includeBuild("common")
 
 // 每个"Minecraft 版本 + 加载器"一个子项目，配置在 versions/<名字>/gradle.properties
 // 加新版本：在 versions/ 里加一个文件夹，再把名字加到下面这行
-val targets = listOf("1.20.1-forge")
+val targets = listOf("1.20.1-forge", "1.21.11-neoforge")
 targets.forEach {
     include(it)
     project(":$it").projectDir = file("versions/$it")
