@@ -118,6 +118,10 @@ subprojects {
         relocate("javazoom", "me.sorihiko.dango.shadow.javazoom")
         relocate("com.jcraft", "me.sorihiko.dango.shadow.jcraft")
         exclude("org/slf4j/**", "org/apache/http/**", "org/apache/commons/**", "com/google/gson/**", "com/google/guava/**", "org/apache/logging/**", "module-info.class", "META-INF/versions/**", "META-INF/*.kotlin_module")
+        // Lavaplayer natives: desktop platforms only (parity with root build). Do NOT relocate com.sedmelluq / natives (JNI).
+        exclude("natives/win-x86/**", "natives/linux-x86/**", "natives/linux-arm/**",
+            "natives/linux-armhf/**", "natives/linux-aarch32/**",
+            "natives/linux-musl-x86-64/**", "natives/linux-musl-aarch64/**")
         addMultiReleaseAttribute.set(false)
     }
     tasks.named("build") { dependsOn(shadowJar) }

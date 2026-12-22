@@ -14,7 +14,7 @@
   "icon": "assets/dangomusic/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["me.sorihiko.dango.fabric.miusplayerFabric"]
+    "client": ["me.sorihiko.dango.fabric.DangoMusicFabric"]
   },
   "mixins": ["dangomusic.mixins.json"],
   "depends": {

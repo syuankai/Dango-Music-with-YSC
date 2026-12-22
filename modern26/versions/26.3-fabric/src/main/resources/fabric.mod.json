@@ -3,7 +3,7 @@
   "id": "dangomusic",
   "version": "${version}",
   "name": "miusplayer",
-  "description": "YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from miusplayer (GPL-3.0-or-later).",
+  "description": "YouTube / Spotify / SoundCloud music player inside Minecraft, with a modern liquid-glass UI adapted from DangoMusic (GPL-3.0-or-later).",
   "authors": ["syuankai, Sorihiko (UI)"],
   "contact": {
     "homepage": "https://github.com/syuankai/Dango-Music-with-YSC",
@@ -14,7 +14,7 @@
   "icon": "assets/dangomusic/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["me.sorihiko.dango.fabric.miusplayerFabric"]
+    "client": ["me.sorihiko.dango.fabric.DangoMusicFabric"]
   },
   "mixins": ["dangomusic.mixins.json"],
   "depends": {
