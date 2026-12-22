@@ -4,6 +4,7 @@ pluginManagement {
         maven("https://maven.neoforged.net/releases/") { name = "NeoForge" }
         gradlePluginPortal()
         mavenCentral()
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "miusplayer-26"

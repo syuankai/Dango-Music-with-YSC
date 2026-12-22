@@ -45,6 +45,7 @@ subprojects {
 
     repositories {
         mavenCentral()
+        maven { url = uri("https://jitpack.io") }
     }
 
     val shared = rootProject.file("../src")
