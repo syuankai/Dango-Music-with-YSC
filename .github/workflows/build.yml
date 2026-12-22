@@ -15,14 +15,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: gradle :1.20.1-forge:build --no-daemon
-      - run: gradle :1.21.11-neoforge:build --no-daemon
+      - run: gradle :1.20.1-fabric:build :1.20.1-forge:build :1.21.1-fabric:build :1.21.1-neoforge:build :1.21.10-fabric:build :1.21.10-neoforge:build :1.21.11-fabric:build :1.21.11-neoforge:build --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: miusplayer-modern
-          path: |
-            versions/1.20.1-forge/build/libs/*.jar
-            versions/1.21.11-neoforge/build/libs/*.jar
+          path: versions/*/build/libs/*.jar
           if-no-files-found: error
 
   modern26:
@@ -34,7 +31,7 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
-      - run: gradle :26.3-neoforge:build :26.3-fabric:build --no-daemon
+      - run: gradle :26.1.2-fabric:build :26.1.2-neoforge:build :26.2-fabric:build :26.2-neoforge:build :26.3-fabric:build :26.3-neoforge:build --no-daemon
         working-directory: modern26
       - uses: actions/upload-artifact@v4
         with:
