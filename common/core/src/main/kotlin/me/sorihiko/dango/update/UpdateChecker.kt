@@ -1,11 +1,9 @@
 package me.sorihiko.dango.update
 
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import me.sorihiko.dango.DangoLogger
 import me.sorihiko.dango.DangoMusic
-import me.sorihiko.dango.party.FirebaseConfig
 
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -17,24 +15,24 @@ import java.util.Properties
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 更新提醒：看 GitHub 上有没有比这个 jar 新的正式版。
- * 先问一起听歌中转的 /update（国内连得上，也不受 GitHub 每个 IP 每小时 60 次的限制），不行再直接问 GitHub。
- * 每次启动最多查一次，结果缓存 12 小时（config/dangomusic/update_check.json）；查不到就不提醒，也不报错。
- * 只提醒，不下载、不替换任何文件。
+ * 更新提醒：讀 GitHub 倉庫 main 的 version.properties（version=x.x.x），
+ * 和這個 jar 的版本比對，有更新就提醒並引導前往倉庫 Releases 下載。
+ * 每次啟動最多查一次（設定「檢查更新」開著時），結果快取 12 小時
+ * （config/dangomusic/update_check.json）；查不到就不提醒，也不報錯。
+ * 只提醒，不下載、不替換任何檔案。
  */
 object UpdateChecker {
 
-    /** 一个发布版本：版本号、发布页、各个 jar 的文件名和下载地址 */
-    class Release(val version: String, val page: String, val assets: List<Pair<String, String>>)
-
-    /** 有更新时给界面用：新版本号、适合当前游戏版本的 jar 的下载地址（找不到就是发布页） */
+    /** 有更新時給介面用：新版本號、下載頁（倉庫 Releases） */
     class Info(val version: String, val download: String)
 
-    const val GITHUB_LATEST = "https://api.github.com/repos/syuankai/miusplayer/releases/latest"
+    const val VERSION_URL =
+        "https://raw.githubusercontent.com/syuankai/Dango-Music-with-YSC/refs/heads/main/version.properties"
+    const val DOWNLOAD_PAGE = "https://github.com/syuankai/Dango-Music-with-YSC/releases"
     private const val CACHE_MS = 12 * 60 * 60_000L
-    /** 进游戏后等多久再查（客户端 tick，20 个一秒），别和启动时的加载抢网络 */
+    /** 進遊戲後等多久再查（客戶端 tick，20 個一秒），別和啟動時的載入搶網路 */
     private const val START_DELAY_TICKS = 200
-    private const val MAX_BYTES = 1 shl 20
+    private const val MAX_BYTES = 64 * 1024
 
     @Volatile var available: Info? = null
         private set
@@ -42,7 +40,7 @@ object UpdateChecker {
     private val started = AtomicBoolean(false)
     private var ticks = 0
 
-    /** 这个 jar 的版本号和游戏版本（构建时写进 dangomusic-build.properties），读不到时为空 */
+    /** 這個 jar 的版本號和遊戲版本（建置時寫進 dangomusic-build.properties），讀不到時為空 */
     val currentVersion: String get() = build.first
     val target: String get() = build.second
 
@@ -52,7 +50,7 @@ object UpdateChecker {
             UpdateChecker::class.java.getResourceAsStream("/dangomusic-build.properties")?.use { p.load(it) }
             val v = p.getProperty("version", "").trim()
             val t = p.getProperty("target", "").trim()
-            // 没经过构建替换的占位符也当作读不到
+            // 沒經過建置替換的佔位符也當作讀不到
             (if (v.startsWith("$")) "" else v) to (if (t.startsWith("$")) "" else t)
         } catch (_: Exception) {
             "" to ""
@@ -65,7 +63,7 @@ object UpdateChecker {
         null
     }
 
-    /** 每个客户端 tick 调一次；设置开着时，启动约 10 秒后在后台查一次 */
+    /** 每個客戶端 tick 呼叫一次；設定開著時，啟動約 10 秒後在背景查一次 */
     fun tick(enabled: Boolean) {
         if (!enabled || started.get()) return
         if (++ticks < START_DELAY_TICKS) return
@@ -84,27 +82,25 @@ object UpdateChecker {
         if (current.isEmpty()) return
         val cache = readCache()
         val now = System.currentTimeMillis()
-        val release = if (cache != null && now - cache.first < CACHE_MS) {
+        val latest = if (cache != null && now - cache.first < CACHE_MS) {
             cache.second
         } else {
-            fetchLatest("", GITHUB_LATEST)?.also { writeCache(now, it) } ?: cache?.second
+            fetchLatestVersion()?.also { writeCache(now, it) } ?: cache?.second
         } ?: return
-        available = infoFor(release, current, target)
+        available = infoFor(latest, current)
         available?.let { DangoLogger.info("miusplayer {} is available (this is {})", it.version, current) }
     }
 
-    /** 有比 [current] 新的正式版就返回提醒信息 */
+    /** [latest] 比 [current] 新就回傳提醒資訊，下載頁固定指向倉庫 Releases */
     @JvmStatic
-    fun infoFor(release: Release, current: String, target: String): Info? {
-        if (release.version.isEmpty() || compareVersions(release.version, current) <= 0) return null
-        val jar = "miusplayer-" + release.version + "+" + target + ".jar"
-        val download = release.assets.firstOrNull { it.first == jar }?.second ?: release.page
-        return Info(release.version, download)
+    fun infoFor(latest: String, current: String): Info? {
+        if (latest.isEmpty() || compareVersions(latest, current) <= 0) return null
+        return Info(latest, DOWNLOAD_PAGE)
     }
 
-    // ---------------------------------------------------------------- 提醒过没有
+    // ---------------------------------------------------------------- 提醒過沒有
 
-    /** 灵动岛只提醒一次：这个版本还没提醒过才返回 true */
+    /** 靈動島只提醒一次：這個版本還沒提醒過才回傳 true */
     fun shouldNotify(): Boolean {
         val info = available ?: return false
         return readNotified() != info.version
@@ -128,64 +124,62 @@ object UpdateChecker {
         ""
     }
 
-    // ---------------------------------------------------------------- 缓存
+    // ---------------------------------------------------------------- 快取
 
     private fun readJson(f: File): JsonObject? = if (!f.isFile) null else
         JsonParser().parse(f.readText(StandardCharsets.UTF_8)) as? JsonObject
 
-    private fun readCache(): Pair<Long, Release>? = try {
+    private fun readCache(): Pair<Long, String>? = try {
         val o = cacheFile?.let { readJson(it) }
         val at = o?.get("checkedAt")?.asLong
-        val r = (o?.get("release") as? JsonObject)?.let { parse(it) }
-        if (at == null || r == null) null else at to r
+        val v = o?.get("latestVersion")?.asString
+        if (at == null || v.isNullOrEmpty()) null else at to v
     } catch (_: Exception) {
         null
     }
 
-    private fun writeCache(at: Long, r: Release) {
+    private fun writeCache(at: Long, latest: String) {
         try {
             val f = cacheFile ?: return
             val o = readJson(f) ?: JsonObject()
             o.addProperty("checkedAt", at)
-            o.add("release", JsonObject().apply {
-                addProperty("version", r.version)
-                addProperty("page", r.page)
-                add("assets", JsonArray().apply {
-                    for ((name, url) in r.assets) add(JsonObject().apply { addProperty("name", name); addProperty("url", url) })
-                })
-            })
+            o.addProperty("latestVersion", latest)
             f.parentFile.mkdirs()
             f.writeText(o.toString(), StandardCharsets.UTF_8)
         } catch (_: Exception) {
         }
     }
 
-    // ---------------------------------------------------------------- 查询
+    // ---------------------------------------------------------------- 查詢
 
-    /** 先问中转（[relayBase] 为空就跳过），不行再问 GitHub；都不行返回 null */
+    /** 抓 version.properties 並解析 version=x.x.x；失敗回傳 null（靜默） */
     @JvmStatic
-    fun fetchLatest(relayBase: String, githubUrl: String): Release? {
-        if (relayBase.isNotEmpty()) {
-            try {
-                get("$relayBase/update")?.let { parse(it) }?.let { return it }
-            } catch (e: Exception) {
-                DangoLogger.warn("Update check via relay failed: {}", e.toString())
-            }
-        }
-        return try {
-            get(githubUrl)?.let { parse(it) }
-        } catch (e: Exception) {
-            DangoLogger.warn("Update check via GitHub failed: {}", e.toString())
-            null
-        }
+    fun fetchLatestVersion(): String? = try {
+        get(VERSION_URL)?.let { parseVersion(it) }
+    } catch (e: Exception) {
+        DangoLogger.warn("Update check failed: {}", e.toString())
+        null
     }
 
-    private fun get(url: String): JsonObject? {
+    /** 解析 properties 文字裡的 version=，格式不對回傳 null */
+    @JvmStatic
+    fun parseVersion(text: String): String? {
+        val p = Properties()
+        try {
+            p.load(text.byteInputStream(StandardCharsets.UTF_8))
+        } catch (_: Exception) {
+            return null
+        }
+        val v = p.getProperty("version", "").trim().removePrefix("v")
+        return if (v.matches(Regex("[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?"))) v else null
+    }
+
+    private fun get(url: String): String? {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 5000
             c.readTimeout = 10000
-            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("Accept", "text/plain")
             c.setRequestProperty("User-Agent", "miusplayer/" + currentVersion.ifEmpty { "dev" })
             if (c.responseCode != 200) return null
             val out = ByteArrayOutputStream()
@@ -198,40 +192,15 @@ object UpdateChecker {
                     if (out.size() > MAX_BYTES) throw IOException("update answer too large")
                 }
             }
-            return JsonParser().parse(String(out.toByteArray(), StandardCharsets.UTF_8)) as? JsonObject
+            return String(out.toByteArray(), StandardCharsets.UTF_8)
         } finally {
             c.disconnect()
         }
     }
 
     /**
-     * 认两种格式：中转的精简格式 {version, page, assets: [{name, url}]}，
-     * 和 GitHub 原始格式 {tag_name, html_url, assets: [{name, browser_download_url}]}。
-     * 链接只认 https://github.com/ 开头的，别的一律丢掉。
-     */
-    @JvmStatic
-    fun parse(o: JsonObject): Release? {
-        val github = o.has("tag_name")
-        val version = text(o, if (github) "tag_name" else "version").removePrefix("v").trim()
-        if (!version.matches(Regex("[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?"))) return null
-        val page = text(o, if (github) "html_url" else "page").takeIf { safe(it) } ?: return null
-        val assets = (o.get("assets") as? JsonArray)?.mapNotNull { e ->
-            val a = e as? JsonObject ?: return@mapNotNull null
-            val name = text(a, "name")
-            val url = text(a, if (github) "browser_download_url" else "url")
-            if (name.endsWith(".jar") && safe(url)) name to url else null
-        } ?: emptyList()
-        return Release(version, page, assets)
-    }
-
-    private fun text(o: JsonObject, key: String): String =
-        o.get(key)?.takeIf { it.isJsonPrimitive }?.asString ?: ""
-
-    private fun safe(url: String) = url.startsWith("https://github.com/") && url.none { it.isWhitespace() }
-
-    /**
-     * 比较版本号：1.6.0 > 1.6.0-beta.21 > 1.6.0-beta.3 > 1.5.0。
-     * 数字部分逐段比；相同时没有后缀的正式版更新；两个都有后缀时按段比较，数字段按数值比。
+     * 比較版本號：1.6.0 > 1.6.0-beta.21 > 1.6.0-beta.3 > 1.5.0。
+     * 數字部分逐段比；相同時沒有後綴的正式版較新；兩個都有後綴時按段比較，數字段按數值比。
      */
     @JvmStatic
     fun compareVersions(a: String, b: String): Int {

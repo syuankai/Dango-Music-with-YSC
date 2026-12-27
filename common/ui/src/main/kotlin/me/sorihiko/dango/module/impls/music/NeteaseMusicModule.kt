@@ -153,7 +153,7 @@ class NeteaseMusicModule : Module() {
     private val systemMediaOffset = IntValue(-3000, 3000, 0)
 
     @ModuleValue("Check for updates", "Look for a newer release on GitHub once per launch and remind you")
-    val checkUpdates = BooleanValue(false)
+    val checkUpdates = BooleanValue(true)
 
     private val keyBindings by lazy {
         listOf(

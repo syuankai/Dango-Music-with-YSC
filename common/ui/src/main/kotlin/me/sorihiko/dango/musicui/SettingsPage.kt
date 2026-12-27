@@ -603,7 +603,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
         }
     }
 
-    /** 新版本提醒：版本号 + 复制下载链接（只提醒，不下载） */
+    /** 新版本提醒：版本號 + 前往倉庫下載頁（只提醒，不自動下載） */
     private fun drawUpdate(b: LayoutBounds, info: UpdateChecker.Info) {
         ui.card(b, RED.copy(a = 0.16f), 12f)
         val label = I18n.text("New version available: ") + info.version
@@ -611,11 +611,19 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
         val current = UpdateChecker.currentVersion
         if (current.isNotEmpty()) ui.text(I18n.text("You have ") + current, b.x + 14f, b.y + 25f, 10f, Theme.TEXT_SECONDARY)
         val copied = System.currentTimeMillis() - copiedAt < 1500
-        val text = if (copied) I18n.text("Copied") else I18n.text("Copy download link")
+        val text = if (copied) I18n.text("Copied") else I18n.text("Open download page")
         val w = ui.width(text, 12f, Theme.FONT_SEMIBOLD) + 30f
         ui.pill(LayoutBounds(b.right - w - 8f, b.y + 6f, w, 28f), Color(1f, 1f, 1f, 0.14f), text) {
-            DangoClient.platform.clipboard = info.download
-            copiedAt = System.currentTimeMillis()
+            val opened = try {
+                if (java.awt.Desktop.isDesktopSupported()) {
+                    java.awt.Desktop.getDesktop().browse(java.net.URI(info.download))
+                    true
+                } else false
+            } catch (_: Exception) { false }
+            if (!opened) {
+                DangoClient.platform.clipboard = info.download
+                copiedAt = System.currentTimeMillis()
+            }
         }
     }
 

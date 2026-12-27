@@ -179,7 +179,7 @@ class DynamicIslandModule : Module() {
             (76f + max(tw, 150f) + 44f) to 76f
         }
         Kind.UPDATE -> {
-            val tw = max(width(updateTitle(), 13f, Theme.FONT_SEMIBOLD), width(I18n.text("Copy the download link in the player's settings"), 11f))
+            val tw = max(width(updateTitle(), 13f, Theme.FONT_SEMIBOLD), width(I18n.text("Open the download page in the player's settings"), 11f))
             (16f + 8f + 10f + tw.coerceAtMost(320f) + 18f) to 52f
         }
         Kind.IDLE -> if (musicIdle()) {
@@ -368,7 +368,7 @@ class DynamicIslandModule : Module() {
         val tx = b.x + 34f
         val tw = b.right - 18f - tx
         text(ctx, trim(updateTitle(), tw, 13f, Theme.FONT_SEMIBOLD), tx, b.y + 12f, 13f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
-        text(ctx, trim(I18n.text("Copy the download link in the player's settings"), tw, 11f), tx, b.y + 30f, 11f, Theme.TEXT_SECONDARY)
+        text(ctx, trim(I18n.text("Open the download page in the player's settings"), tw, 11f), tx, b.y + 30f, 11f, Theme.TEXT_SECONDARY)
     }
 
     private fun drawSong(ctx: GuiCanvas, b: LayoutBounds) {
