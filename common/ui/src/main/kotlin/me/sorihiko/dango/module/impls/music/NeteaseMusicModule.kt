@@ -103,6 +103,9 @@ class NeteaseMusicModule : Module() {
     @ModuleValue("Shuffle", "Play songs in random order")
     private val shuffle = BooleanValue(false)
 
+    @ModuleValue("Repeat all", "Repeat the queue when it finishes")
+    private val repeatAll = BooleanValue(false)
+
     @ModuleValue("Repeat one", "Repeat the current song when it finishes")
     private val repeatOne = BooleanValue(false)
 
@@ -210,7 +213,24 @@ class NeteaseMusicModule : Module() {
         }
         shuffle.set(next == "Shuffle")
         repeatOne.set(next == "Repeat one")
+        // 全部循环和单曲循环二选一：切到单曲就关掉全部；切到随机 / 顺序不动全部循环（右边那颗循环按钮管它）
+        if (repeatOne.get()) repeatAll.set(false)
         MusicPlayer.shuffle = shuffle.get()
+        MusicPlayer.repeatAll = repeatAll.get()
+        MusicPlayer.repeatOne = repeatOne.get()
+        return next
+    }
+
+    /** 播放栏右边的循环按钮：关 → 全部循环 → 单曲循环 → 关。返回切到的模式名（界面提示用） */
+    fun cycleRepeat(): String {
+        val next = when {
+            repeatOne.get() -> "Repeat off"
+            repeatAll.get() -> "Repeat one"
+            else -> "Repeat all"
+        }
+        repeatAll.set(next == "Repeat all")
+        repeatOne.set(next == "Repeat one")
+        MusicPlayer.repeatAll = repeatAll.get()
         MusicPlayer.repeatOne = repeatOne.get()
         return next
     }
@@ -338,6 +358,8 @@ class NeteaseMusicModule : Module() {
         MusicPlayer.outputMode = audioOutput.value
         MusicPlayer.shuffle = shuffle.get()
 
+        if (repeatAll.get() && repeatOne.get()) repeatAll.set(false)   // 配置被手改成兩個都開時以單曲為準
+        MusicPlayer.repeatAll = repeatAll.get()
         MusicPlayer.repeatOne = repeatOne.get()
 
         MusicPlayer.normalize = normalize.get()

@@ -23,8 +23,11 @@ Volume	音量
 Playback volume	播放音量
 Shuffle	隨機播放
 Play songs in random order	以隨機順序播放歌曲
+Repeat all	全部循環
+Repeat the queue when it finishes	佇列播完後從頭播放
 Repeat one	單曲迴圈
 Repeat the current song when it finishes	歌曲播完後自動重播
+Repeat off	關閉循環
 Open key	開啟播放器
 Key that opens the player	開啟播放器介面的快捷鍵
 Play / Pause	播放 / 暫停

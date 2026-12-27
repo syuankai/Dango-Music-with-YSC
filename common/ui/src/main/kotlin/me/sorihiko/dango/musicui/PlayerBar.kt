@@ -19,7 +19,7 @@ import kotlin.math.max
 
 /**
  * 底部悬浮的胶囊播放条：左边一张旋转的唱片（点它展开正在播放页）和当前歌曲（红心 / 加到歌单），中间播放模式 / 上一首 / 播放 / 下一首 / 队列，
- * 右边均衡器 / 变速变调 + 音量（一个小喇叭，鼠标移上去才在上面弹出竖着的音量条），底部进度条
+ * 右边循环 / 均衡器 / 变速变调 + 音量（一个小喇叭，鼠标移上去才在上面弹出竖着的音量条），底部进度条
  */
 internal class PlayerBar(private val screen: MusicScreen, private val module: NeteaseMusicModule) {
     private val ui = screen.ui
@@ -66,6 +66,7 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
     private val nextA = Anim()
     private val queueA = Anim()
     private val modeA = Anim()
+    private val repeatA = Anim()
     private val likeA = Anim()
     /** 播放 ↔ 暂停图标的过渡 */
     private val playMorph = Spring(320f, 26f)
@@ -251,9 +252,11 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         val rightEdge = bar.right - 30f - 14f
         volBtn = LayoutBounds(rightEdge + 14f - 32f, vy - 14f, 32f, 28f)
         val tuneX = volBtn.x - BTN_STEP
-        // 变速变调紧挨着音量，均衡器再往左一个
+        // 变速变调紧挨着音量，均衡器再往左一个，循环再往左一个（窗口太窄、会压到中间的队列按钮时就不画）
         tune.drawButton(LayoutBounds(tuneX, vy - 14f, 32f, 28f), vy)
         eq.drawButton(LayoutBounds(tuneX - BTN_STEP, vy - 14f, 32f, 28f), vy)
+        val repeatX = tuneX - BTN_STEP * 2f
+        if (repeatX > queueB.right + 8f) drawRepeatButton(LayoutBounds(repeatX, vy - 14f, 32f, 28f), vy)
         drawVolume(bar, vy)
         tune.drawPanel(bar)
         eq.drawPanel(bar)
@@ -381,25 +384,7 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         // 和上一首 / 下一首的竖条一样粗：着色器的抗锯齿往里淡出 1 像素，太细会整条发虚
         val t = 2.2f * k
         when {
-            one -> {
-                // 带缺口的圆弧：从右侧稍下方开始顺时针绕到顶部偏右，缺口留在右上方，箭头在终点顺着圆弧方向
-                val r = 7.5f * k
-                val from = 10.0
-                val to = 280.0
-                val steps = 9
-                for (i in 0 until steps) {
-                    val a1 = Math.toRadians(from + (to - from) * i / steps)
-                    val a2 = Math.toRadians(from + (to - from) * (i + 1) / steps)
-                    segment(mx + (Math.cos(a1) * r).toFloat(), cy + (Math.sin(a1) * r).toFloat(),
-                        mx + (Math.cos(a2) * r).toFloat(), cy + (Math.sin(a2) * r).toFloat(), t, c)
-                }
-                val end = Math.toRadians(to)
-                // 顺时针方向的切线：(-sin, cos)
-                val dir = Math.toDegrees(Math.atan2(Math.cos(end), -Math.sin(end))).toFloat()
-                arrowHead(mx + (Math.cos(end) * r).toFloat(), cy + (Math.sin(end) * r).toFloat(), dir, 3.8f * k, t, c)
-                val size = 9f * k
-                ui.text("1", mx - ui.width("1", size, Theme.FONT_SEMIBOLD) / 2f, cy - size * 0.39f - 0.3f, size, c, Theme.FONT_SEMIBOLD)
-            }
+            one -> repeatIcon(mx, cy, k, c, one = true)
             shuffle -> {
                 // 两条 S 形交叉的线：左右两端水平，中间斜着交叉，右端的箭头朝右
                 val left = mx - 8f * k
@@ -427,6 +412,50 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         ui.hits += b to {
             a.press.v -= 7f
             Library.showTemporaryStatus(I18n.text(module.cyclePlayMode()), 1_500L)
+        }
+    }
+
+    /**
+     * 右边那排的循环按钮：关 → 全部循环 → 单曲循环 → 关。
+     * 底、悬停、点击回弹、开着时整块变强调色，都和旁边的均衡器 / 变速变调按钮一个样子；
+     * 图标是播放模式按钮那道圆弧箭头，单曲时中间多一个 1
+     */
+    private fun drawRepeatButton(b: LayoutBounds, cy: Float) {
+        val enabled = !MusicPlayer.external
+        val one = MusicPlayer.repeatOne
+        val o = repeatA.on.tick(if (enabled && (MusicPlayer.repeatAll || one)) 1f else 0f).coerceIn(0f, 1f)
+        val h = repeatA.hover.tick(if (enabled && ui.hover(b)) 1f else 0f).coerceIn(0f, 1f)
+        val k = 1f + repeatA.press.tick(0f) * 0.14f
+        val base = mixColor(Color(1f, 1f, 1f, 0.07f), Theme.CARD_HOVER, h)
+        ui.card(b.scaled(k), mixColor(base, RED.copy(a = 0.85f), o), 9f * k)
+        repeatIcon(b.x + b.width / 2f, cy, k, if (enabled) Theme.TEXT_PRIMARY else Theme.ICON_DISABLED, one)
+        if (enabled) ui.hits += b to {
+            repeatA.press.v -= 7f
+            Library.showTemporaryStatus(I18n.text(module.cycleRepeat()), 1_500L)
+        }
+    }
+
+    /** 循环图标：带缺口的圆弧箭头（缺口在右上方，箭头在终点顺着圆弧方向），[one] 时中间一个 1 */
+    private fun repeatIcon(mx: Float, cy: Float, k: Float, c: Color, one: Boolean) {
+        // 和上一首 / 下一首的竖条一样粗：着色器的抗锯齿往里淡出 1 像素，太细会整条发虚
+        val t = 2.2f * k
+        val r = 7.5f * k
+        val from = 10.0
+        val to = 280.0
+        val steps = 9
+        for (i in 0 until steps) {
+            val a1 = Math.toRadians(from + (to - from) * i / steps)
+            val a2 = Math.toRadians(from + (to - from) * (i + 1) / steps)
+            segment(mx + (Math.cos(a1) * r).toFloat(), cy + (Math.sin(a1) * r).toFloat(),
+                mx + (Math.cos(a2) * r).toFloat(), cy + (Math.sin(a2) * r).toFloat(), t, c)
+        }
+        val end = Math.toRadians(to)
+        // 顺时针方向的切线：(-sin, cos)
+        val dir = Math.toDegrees(Math.atan2(Math.cos(end), -Math.sin(end))).toFloat()
+        arrowHead(mx + (Math.cos(end) * r).toFloat(), cy + (Math.sin(end) * r).toFloat(), dir, 3.8f * k, t, c)
+        if (one) {
+            val size = 9f * k
+            ui.text("1", mx - ui.width("1", size, Theme.FONT_SEMIBOLD) / 2f, cy - size * 0.39f - 0.3f, size, c, Theme.FONT_SEMIBOLD)
         }
     }
 

@@ -35,7 +35,12 @@ object MusicPlayer {
     private val upNext = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @Volatile var shuffle = false
-    /** 歌曲自然播完时重播当前曲目；手动切歌仍按队列 / Shuffle 工作。 */
+    /**
+     * 循环模式（和 [repeatOne] 二选一，都关 = 不循环）：队列自然播到最后一首后绕回第一首继续。
+     * 不循环时播完最后一首就停（回到开头暂停）；手动按下一首仍会绕回，随机 / 电台队列不受影响、照常一直放。
+     */
+    @Volatile var repeatAll = false
+    /** 歌曲自然播完时重播当前曲目；手动切歌仍按队列 / Shuffle 工作。加载 / 播放失败时不重播这首，照常自动跳过（见 fail）。 */
     @Volatile var repeatOne = false
     /** 0..1 */
     @Volatile var volume = 0.2f
@@ -608,10 +613,16 @@ object MusicPlayer {
                 if (gen == generation && state == State.ERROR && failedTracks.size < 10 && !followMode && party.role != me.sorihiko.dango.party.ListenParty.Role.MEMBER) {
                     val candidates = queue.indices.filter { queue[it].key !in failedTracks }
                     if (candidates.isNotEmpty()) {
-                        val next = if (shuffle) candidates[random.nextInt(candidates.size)]
+                        // 失败的这首已经在 failedTracks 里，单曲循环也不会重播它；不循环时最后一首失败就停，
+                        // 不绕回第一首（随机 / 全部循环 / 电台才绕）。没有可跳的就停在错误状态
+                        val next = if (shuffle || repeatAll || radio != null) {
+                            if (shuffle) candidates[random.nextInt(candidates.size)]
                             else candidates.firstOrNull { it > index } ?: candidates.first()
-                        skipNotice = System.nanoTime()
-                        playIndexInternal(next)
+                        } else candidates.firstOrNull { it > index }
+                        if (next != null) {
+                            skipNotice = System.nanoTime()
+                            playIndexInternal(next)
+                        }
                     }
                 }
             }
@@ -939,6 +950,12 @@ object MusicPlayer {
             } else if (repeatOne) {
                 // 复用已下载的音频，从头解码，不重新请求播放地址或下载。
                 seek(0L)
+            } else if (!repeatAll && !shuffle && radio == null && queue.isNotEmpty() && index >= queue.lastIndex) {
+                // 不循环、顺序播放到最后一首：停在这里并回到开头暂停，按播放键从头放这首
+                // （手动按下一首仍会绕回第一首；随机和电台队列没有"最后一首"，照常一直放）
+                pausedAtMs = 0L
+                message = ""
+                state = State.PAUSED
             } else {
                 next()
             }
